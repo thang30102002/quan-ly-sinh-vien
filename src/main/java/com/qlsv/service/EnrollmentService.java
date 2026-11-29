@@ -86,6 +86,9 @@ public class EnrollmentService {
         }
 
         return runInTransaction("đăng ký học phần", conn -> {
+            // Khóa trước khi đếm sĩ số, tín chỉ, lịch: nếu không, nhiều lượt đăng ký cùng lúc
+            // cùng thấy "còn chỗ" và cùng ghi được, làm lớp vượt sĩ số (BR-25).
+            enrollmentDAO.lockForRegistration(conn, studentId, sectionId);
             List<Enrollment> currentEnrollments =
                     enrollmentDAO.findByStudentAndSemester(conn, studentId, semester.getId());
             requireCourseNotRegistered(currentEnrollments, section, semester);

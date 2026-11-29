@@ -85,6 +85,17 @@ class EnrollmentServiceTest {
     }
 
     @Test
+    void register_khoaSinhVienVaLopTrongTransaction() throws SQLException {
+        ClassSection section = insertSection("IT101-01", course3A, openSemester, 40);
+
+        service.register(studyingStudent.getId(), section.getId());
+
+        assertEquals(1, enrollmentDAO.locks.size());
+        assertEquals(studyingStudent.getId(), enrollmentDAO.locks.get(0)[0]);
+        assertEquals(section.getId(), enrollmentDAO.locks.get(0)[1]);
+    }
+
+    @Test
     void register_sinhVienKhongTonTai_nemBusinessException() {
         ClassSection section = insertSectionUnchecked("IT101-01", course3A, openSemester, 40);
         assertThrows(BusinessException.class, () -> service.register(999, section.getId()));

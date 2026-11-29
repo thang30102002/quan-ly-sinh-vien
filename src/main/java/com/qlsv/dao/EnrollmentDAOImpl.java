@@ -61,6 +61,29 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
             + " WHERE e.student_id = ? AND cs.semester_id = ?"
             + " ORDER BY sch.day_of_week, sch.start_period, cs.section_code";
 
+    // NO KEY UPDATE: chặn các lượt đăng ký khác cùng khóa dòng này nhưng không chặn
+    // các INSERT chỉ cần FOR KEY SHARE qua khóa ngoại (ví dụ thêm buổi học cho lớp).
+    private static final String LOCK_STUDENT_SQL =
+            "SELECT id FROM students WHERE id = ? FOR NO KEY UPDATE";
+
+    private static final String LOCK_SECTION_SQL =
+            "SELECT id FROM class_sections WHERE id = ? FOR NO KEY UPDATE";
+
+    @Override
+    public void lockForRegistration(Connection conn, int studentId, int sectionId) throws SQLException {
+        lockRow(conn, LOCK_STUDENT_SQL, studentId);
+        lockRow(conn, LOCK_SECTION_SQL, sectionId);
+    }
+
+    private static void lockRow(Connection conn, String sql, int id) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+            }
+        }
+    }
+
     @Override
     public void register(Enrollment enrollment) throws SQLException {
         try (Connection conn = DBConnection.getConnection()) {

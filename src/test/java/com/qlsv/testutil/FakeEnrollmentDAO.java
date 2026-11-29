@@ -29,6 +29,14 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
                 e.getTotal(), e.getLetter(), e.getGpa4());
     }
 
+    /** Các lần gọi lockForRegistration, mỗi phần tử là {studentId, sectionId}. */
+    public final List<int[]> locks = new ArrayList<>();
+
+    @Override
+    public void lockForRegistration(Connection conn, int studentId, int sectionId) {
+        locks.add(new int[]{studentId, sectionId});
+    }
+
     @Override
     public void register(Enrollment enrollment) throws SQLException {
         if (failOnRegister != null) {

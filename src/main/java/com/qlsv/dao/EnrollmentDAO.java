@@ -12,6 +12,14 @@ import java.util.List;
  */
 public interface EnrollmentDAO {
 
+    /**
+     * Khóa dòng sinh viên rồi dòng lớp học phần cho tới khi transaction của {@code conn} kết thúc,
+     * để các lượt đăng ký đồng thời của cùng sinh viên hoặc vào cùng lớp phải chạy lần lượt
+     * (tránh vượt sĩ số BR-25, vượt tín chỉ BR-04, trùng lịch BR-22). Luôn khóa theo thứ tự
+     * sinh viên → lớp để không bị deadlock. Phải gọi khi {@code conn} đã tắt auto-commit.
+     */
+    void lockForRegistration(Connection conn, int studentId, int sectionId) throws SQLException;
+
     void register(Enrollment enrollment) throws SQLException;
 
     void register(Connection conn, Enrollment enrollment) throws SQLException;
