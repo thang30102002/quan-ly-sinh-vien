@@ -2,10 +2,12 @@ package com.qlsv.view;
 
 import com.qlsv.controller.ClassSectionController;
 import com.qlsv.controller.CourseController;
+import com.qlsv.controller.EnrollmentController;
 import com.qlsv.controller.SemesterController;
 import com.qlsv.controller.StudentController;
 import com.qlsv.service.ClassSectionService;
 import com.qlsv.service.CourseService;
+import com.qlsv.service.EnrollmentService;
 import com.qlsv.service.ScheduleService;
 import com.qlsv.service.SemesterService;
 import com.qlsv.service.StudentService;
@@ -30,9 +32,12 @@ public class MainFrame extends JFrame {
 
         CourseService courseService = new CourseService();
         SemesterService semesterService = new SemesterService();
+        StudentService studentService = new StudentService();
+        ClassSectionService sectionService = new ClassSectionService();
+        ScheduleService scheduleService = new ScheduleService();
 
         StudentPanel studentPanel = new StudentPanel();
-        StudentController studentController = new StudentController(studentPanel, new StudentService());
+        StudentController studentController = new StudentController(studentPanel, studentService);
 
         CoursePanel coursePanel = new CoursePanel();
         CourseController courseController = new CourseController(coursePanel, courseService);
@@ -42,23 +47,29 @@ public class MainFrame extends JFrame {
 
         ClassSectionPanel sectionPanel = new ClassSectionPanel();
         ClassSectionController sectionController = new ClassSectionController(sectionPanel,
-                semesterService, courseService, new ClassSectionService(), new ScheduleService());
+                semesterService, courseService, sectionService, scheduleService);
+
+        EnrollmentPanel enrollmentPanel = new EnrollmentPanel();
+        EnrollmentController enrollmentController = new EnrollmentController(enrollmentPanel,
+                semesterService, studentService, sectionService, scheduleService, new EnrollmentService());
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Sinh viên", studentPanel);
         tabs.addTab("Học phần", coursePanel);
         tabs.addTab("Học kỳ", semesterPanel);
         tabs.addTab("Lớp học phần", sectionPanel);
-        // Các tab dưới đây sẽ được thay bằng Panel thật ở #12, #14, #16
-        tabs.addTab("Đăng ký", placeholder("Đăng ký học phần"));
+        tabs.addTab("Đăng ký", enrollmentPanel);
+        // Các tab dưới đây sẽ được thay bằng Panel thật ở #14, #16
         tabs.addTab("Nhập điểm", placeholder("Nhập điểm"));
         tabs.addTab("Báo cáo", placeholder("Thống kê và báo cáo"));
         add(tabs, BorderLayout.CENTER);
 
-        // Học phần, học kỳ có thể vừa đổi ở tab khác nên nạp lại khi mở tab Lớp học phần
+        // Học phần, học kỳ, sinh viên, lớp có thể vừa đổi ở tab khác nên nạp lại khi mở tab
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedComponent() == sectionPanel) {
                 sectionController.reloadLookups();
+            } else if (tabs.getSelectedComponent() == enrollmentPanel) {
+                enrollmentController.reloadLookups();
             }
         });
 
