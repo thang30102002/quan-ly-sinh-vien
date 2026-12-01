@@ -1,11 +1,15 @@
 package com.qlsv.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.qlsv.exception.BusinessException;
 import com.qlsv.model.ClassSection;
 import com.qlsv.model.Course;
+import com.qlsv.model.Enrollment;
 import com.qlsv.model.Gender;
 import com.qlsv.model.Schedule;
 import com.qlsv.model.Semester;
@@ -24,6 +28,7 @@ import com.qlsv.testutil.FakeStudentDAO;
 import com.qlsv.testutil.RecordingDialogHandler;
 import com.qlsv.view.EnrollmentPanel;
 import com.qlsv.view.EnrollmentRow;
+import com.qlsv.view.EnrollmentSectionTableModel;
 import com.qlsv.view.TimetableTableModel;
 
 import java.math.BigDecimal;
@@ -54,14 +59,36 @@ import org.junit.jupiter.api.Test;
 class EnrollmentControllerTest {
 
     private FakeStudentDAO studentDAO;
+    private FakeScheduleDAO scheduleDAO;
     private FakeEnrollmentDAO enrollmentDAO;
+    private SemesterService semesterService;
+    private FailingSectionService sectionService;
+    private EnrollmentService enrollmentService;
+    private ClassSection closedSection;
     private EnrollmentPanel panel;
     private EnrollmentController controller;
     private RecordingDialogHandler dialog;
 
+    /** Cho phép giả lập mất kết nối CSDL khi tải danh sách lớp. */
+    private static final class FailingSectionService extends ClassSectionService {
+        boolean fail;
+
+        FailingSectionService(FakeClassSectionDAO dao) {
+            super(dao);
+        }
+
+        @Override
+        public List<ClassSection> findBySemester(int semesterId) {
+            if (fail) {
+                throw new BusinessException("Lỗi CSDL khi tải danh sách lớp");
+            }
+            return super.findBySemester(semesterId);
+        }
+    }
+
     @BeforeEach
     void setUp() throws SQLException {
-        SemesterService semesterService = new SemesterService(new FakeSemesterDAO());
+        semesterService = new SemesterService(new FakeSemesterDAO());
         Semester closed = new Semester("2025-2", "HK2 2025-2026", LocalDate.of(2026, 2, 1),
                 LocalDate.of(2026, 6, 30), false);
         semesterService.add(closed);
@@ -75,28 +102,34 @@ class EnrollmentControllerTest {
         student("SV2026003", "Lê Văn Cường", StudentStatus.RESERVED);
 
         FakeClassSectionDAO sectionDAO = new FakeClassSectionDAO();
-        FakeScheduleDAO scheduleDAO = new FakeScheduleDAO();
-        section(sectionDAO, scheduleDAO, "IT101-01", course(1, "IT101", 3), open, 40, 2, 1, 3, "A101");
-        section(sectionDAO, scheduleDAO, "IT102-01", course(2, "IT102", 3), open, 40, 2, 3, 5, "A102");
-        section(sectionDAO, scheduleDAO, "IT103-01", course(3, "IT103", 3), open, 40, 2, 4, 6, "A103");
-        section(sectionDAO, scheduleDAO, "IT104-01", course(4, "IT104", 3), open, 40, 3, 1, 3, "A104");
-        section(sectionDAO, scheduleDAO, "ENG101-01", course(5, "ENG101", 3), open, 40, 5, 1, 3, null);
-        section(sectionDAO, scheduleDAO, "MATH101-01", course(6, "MATH101", 4), open, 40, 6, 1, 3, null);
-        ClassSection full = section(sectionDAO, scheduleDAO, "PE101-01", course(7, "PE101", 1), open, 1,
-                7, 1, 2, "SAN");
-        section(sectionDAO, scheduleDAO, "IT101-02", course(1, "IT101", 3), closed, 40, 2, 1, 3, "B101");
+        scheduleDAO = new FakeScheduleDAO();
+        section(sectionDAO, "IT101-01", course(1, "IT101", 3), open, 40, 2, 1, 3, "A101");
+        section(sectionDAO, "IT102-01", course(2, "IT102", 3), open, 40, 2, 3, 5, "A102");
+        section(sectionDAO, "IT103-01", course(3, "IT103", 3), open, 40, 2, 4, 6, "A103");
+        section(sectionDAO, "IT104-01", course(4, "IT104", 3), open, 40, 3, 1, 3, "A104");
+        section(sectionDAO, "ENG101-01", course(5, "ENG101", 3), open, 40, 5, 1, 3, null);
+        section(sectionDAO, "MATH101-01", course(6, "MATH101", 4), open, 40, 6, 1, 3, null);
+        ClassSection full = section(sectionDAO, "PE101-01", course(7, "PE101", 1), open, 1, 7, 1, 2, "SAN");
+        closedSection = section(sectionDAO, "IT101-02", course(1, "IT101", 3), closed, 40, 2, 1, 3, "B101");
 
         enrollmentDAO = new FakeEnrollmentDAO(scheduleDAO);
-        EnrollmentService enrollmentService = new EnrollmentService(studentDAO, sectionDAO, scheduleDAO,
-                enrollmentDAO);
+        enrollmentService = new EnrollmentService(studentDAO, sectionDAO, scheduleDAO, enrollmentDAO);
         enrollmentService.register(binh.getId(), full.getId());
+        // lượt đăng ký cũ của An ở học kỳ đã đóng (ghi thẳng vào DAO vì Service chặn BR-26)
+        enrollmentDAO.register(new Enrollment(an, closedSection));
 
+        sectionService = new FailingSectionService(sectionDAO);
         panel = new EnrollmentPanel();
-        controller = new EnrollmentController(panel, semesterService, new StudentService(studentDAO),
-                new ClassSectionService(sectionDAO), new ScheduleService(scheduleDAO), enrollmentService);
-        dialog = new RecordingDialogHandler();
-        controller.setDialogHandler(dialog);
+        controller = newController(semesterService);
         controller.reloadLookups();
+    }
+
+    private EnrollmentController newController(SemesterService semesters) {
+        EnrollmentController c = new EnrollmentController(panel, semesters, new StudentService(studentDAO),
+                sectionService, new ScheduleService(scheduleDAO), enrollmentService);
+        dialog = new RecordingDialogHandler();
+        c.setDialogHandler(dialog);
+        return c;
     }
 
     @AfterEach
@@ -113,6 +146,7 @@ class EnrollmentControllerTest {
         assertEquals(0, controller.getRegisteredModel().getRowCount());
         assertEquals("Tín chỉ: – / 12", panel.getCreditsText());
         assertTrue(panel.getStatusText().contains("đang mở đăng ký"));
+        assertTrue(panel.getBtnRegister().isEnabled());
     }
 
     @Test
@@ -121,6 +155,25 @@ class EnrollmentControllerTest {
         assertEquals("Thứ 2 (1–3)", it101.scheduleText());
         assertEquals("0/40", it101.seatText());
         assertEquals("1/1", availableRow("PE101-01").seatText());
+    }
+
+    @Test
+    void refresh_dungTruyVanGopChoCaHocKy_khongTruyVanTungLop() {
+        scheduleDAO.findBySectionCalls = 0;
+        findStudent("SV2026001");
+
+        controller.refresh();
+
+        assertEquals(0, scheduleDAO.findBySectionCalls);
+        assertEquals("Thứ 2 (1–3)", availableRow("IT101-01").scheduleText());
+    }
+
+    @Test
+    void cotSiSo_sapXepTheoSo_khongTheoChu() {
+        EnrollmentSectionTableModel model = controller.getAvailableModel();
+        assertEquals(EnrollmentRow.Seats.class, model.getColumnClass(EnrollmentSectionTableModel.COL_SEATS));
+        assertTrue(new EnrollmentRow.Seats(10, 40).compareTo(new EnrollmentRow.Seats(2, 40)) > 0);
+        assertEquals("10/40", new EnrollmentRow.Seats(10, 40).toString());
     }
 
     @Test
@@ -158,6 +211,59 @@ class EnrollmentControllerTest {
         assertEquals(1, controller.getAvailableModel().getRowCount());
         assertEquals("IT101-02", controller.getAvailableModel().getItemAt(0).section().getSectionCode());
         assertTrue(panel.getStatusText().contains("không mở đăng ký"));
+    }
+
+    // ---------------------------------------------------------------- không thao tác nhầm sinh viên
+
+    /** Tái hiện comment review PR #97: tìm SV A, tìm mã không tồn tại, rồi bấm Đăng ký. */
+    @Test
+    void timKhongThaySauKhiDaChonSinhVien_boChonSinhVienCu_khongDangKyNham() {
+        findStudent("SV2026001");
+        findStudent("SV9999999");
+
+        assertNull(controller.getCurrentStudent());
+        assertTrue(panel.getStudentText().contains("chưa chọn"));
+        assertEquals("Tín chỉ: – / 12", panel.getCreditsText());
+
+        register("IT101-01");
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialog.lastMessageType);
+        assertEquals(0, enrollmentsInOpenSemester("SV2026001"));
+    }
+
+    @Test
+    void timDeTrongSauKhiDaChonSinhVien_boChonSinhVienCu() {
+        findStudent("SV2026001");
+        findStudent("");
+
+        assertNull(controller.getCurrentStudent());
+    }
+
+    @Test
+    void goMaKhacMaChuaBamTim_tuChoiDangKy() {
+        findStudent("SV2026001");
+        panel.getTxtStudentCode().setText("SV2026002");
+
+        register("IT101-01");
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialog.lastMessageType);
+        assertTrue(dialog.lastMessage.contains("khác sinh viên đang chọn"));
+        assertEquals(0, enrollmentsInOpenSemester("SV2026001"));
+        // SV2026002 có sẵn lớp PE101-01 từ setUp; lớp IT101-01 vẫn chưa ai đăng ký
+        assertEquals(0, enrollmentDAO.countBySection(availableRow("IT101-01").section().getId()));
+    }
+
+    @Test
+    void goMaKhacMaChuaBamTim_tuChoiHuy() {
+        findStudent("SV2026001");
+        register("IT101-01");
+        panel.getTxtStudentCode().setText("");
+
+        cancel("IT101-01");
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialog.lastMessageType);
+        assertTrue(dialog.lastMessage.contains("khác sinh viên đang chọn"));
+        assertEquals(1, enrollmentsInOpenSemester("SV2026001"));
     }
 
     // ---------------------------------------------------------------- đăng ký, hủy (#55)
@@ -229,8 +335,7 @@ class EnrollmentControllerTest {
 
         assertEquals(EnrollmentController.TITLE_CONFIRM_CANCEL, dialog.lastTitle);
         assertEquals(1, controller.getRegisteredModel().getRowCount());
-        assertEquals(1, enrollmentDAO.byId.values().stream()
-                .filter(e -> e.getStudent().getStudentCode().equals("SV2026001")).count());
+        assertEquals(1, enrollmentsInOpenSemester("SV2026001"));
     }
 
     @Test
@@ -246,7 +351,7 @@ class EnrollmentControllerTest {
     // ---------------------------------------------------------------- vi phạm quy tắc (#56)
 
     @Test
-    void dangKy_trungLich_baoLoiRoRang() {
+    void dangKy_trungLich_baoLoiBR22() {
         findStudent("SV2026001");
         register("IT101-01");
 
@@ -257,7 +362,7 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void dangKy_lichKeNhau_hopLe() {
+    void dangKy_lichKeNhau_hopLeBR22() {
         findStudent("SV2026001");
         register("IT101-01");
 
@@ -268,7 +373,7 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void dangKy_dung12TinChi_hopLe() {
+    void dangKy_dung12TinChi_hopLeBR04() {
         findStudent("SV2026001");
         register("IT101-01");
         register("IT103-01");
@@ -281,7 +386,7 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void dangKy_vuot12TinChi_baoLoiRoRang() {
+    void dangKy_vuot12TinChi_baoLoiBR04() {
         findStudent("SV2026001");
         register("IT101-01");
         register("IT103-01");
@@ -295,7 +400,7 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void dangKy_lopDay_baoLoiRoRang() {
+    void dangKy_lopDay_baoLoiBR25() {
         findStudent("SV2026001");
 
         register("PE101-01");
@@ -305,8 +410,21 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void dangKy_hocKyDong_baoLoiRoRang() {
+    void hocKyDong_tatNutDangKyVaHuyBR26() {
         findStudent("SV2026001");
+
+        selectSemester("2025-2");
+
+        assertFalse(panel.getBtnRegister().isEnabled());
+        assertFalse(panel.getBtnCancel().isEnabled());
+        selectSemester("2026-1");
+        assertTrue(panel.getBtnRegister().isEnabled());
+        assertTrue(panel.getBtnCancel().isEnabled());
+    }
+
+    @Test
+    void dangKy_hocKyDong_baoLoiBR26() {
+        findStudent("SV2026002");
         selectSemester("2025-2");
 
         register("IT101-02");
@@ -316,7 +434,20 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void dangKy_sinhVienKhongDangHoc_baoLoiRoRang() {
+    void huy_hocKyDong_baoLoiNgayKhongHoiXacNhanBR26() {
+        findStudent("SV2026001");
+        selectSemester("2025-2");
+
+        cancel("IT101-02");
+
+        assertError("học kỳ đang mở");
+        assertNotEquals(EnrollmentController.TITLE_CONFIRM_CANCEL, dialog.lastTitle);
+        assertEquals(1, dialog.messages.size());
+        assertEquals(1, controller.getRegisteredModel().getRowCount());
+    }
+
+    @Test
+    void dangKy_sinhVienKhongDangHoc_baoLoiBR07() {
         findStudent("SV2026003");
 
         register("IT101-01");
@@ -325,17 +456,56 @@ class EnrollmentControllerTest {
     }
 
     @Test
-    void huy_daCoDiem_baoLoiRoRang() {
+    void huy_daCoDiem_baoLoiNgayKhongHoiXacNhanBR15() {
         findStudent("SV2026001");
         register("IT101-01");
         enrollmentDAO.byId.values().stream()
-                .filter(e -> e.getStudent().getStudentCode().equals("SV2026001"))
+                .filter(e -> e.getSection().getSectionCode().equals("IT101-01"))
                 .forEach(e -> e.setAttendance(new BigDecimal("8.0")));
+        controller.refresh();
+        dialog.messages.clear();
 
         cancel("IT101-01");
 
         assertError("đã có điểm");
+        assertEquals(1, dialog.messages.size());
         assertEquals(1, controller.getRegisteredModel().getRowCount());
+    }
+
+    // ---------------------------------------------------------------- lỗi tải dữ liệu
+
+    @Test
+    void taiLopLoi_xoaBang_tinChiKhongHienSo0_vaTatNut() {
+        findStudent("SV2026001");
+        register("IT101-01");
+        dialog.messages.clear();
+        sectionService.fail = true;
+
+        controller.refresh();
+
+        assertEquals(1, dialog.messages.size());
+        assertTrue(dialog.lastMessage.contains("Không tải được dữ liệu đăng ký"));
+        assertEquals(0, controller.getRegisteredModel().getRowCount());
+        assertEquals("Tín chỉ: – / 12", panel.getCreditsText());
+        assertTrue(panel.getStatusText().contains("Không tải được"));
+        assertFalse(panel.getBtnRegister().isEnabled());
+    }
+
+    @Test
+    void taiHocKyLoi_chiHienMotHopLoi() {
+        SemesterService failing = new SemesterService(new FakeSemesterDAO()) {
+            @Override
+            public List<Semester> findAll() {
+                throw new BusinessException("Lỗi CSDL khi tải học kỳ");
+            }
+        };
+        panel = new EnrollmentPanel();
+        controller = newController(failing);
+
+        controller.reloadLookups();
+
+        assertEquals(1, dialog.messages.size());
+        assertTrue(dialog.lastMessage.contains("Không tải được danh sách học kỳ"));
     }
 
     // ---------------------------------------------------------------- tiện ích
@@ -343,6 +513,13 @@ class EnrollmentControllerTest {
     private void assertError(String expected) {
         assertEquals(JOptionPane.ERROR_MESSAGE, dialog.lastMessageType);
         assertTrue(dialog.lastMessage.contains(expected), "Thông báo: " + dialog.lastMessage);
+    }
+
+    private long enrollmentsInOpenSemester(String studentCode) {
+        return enrollmentDAO.byId.values().stream()
+                .filter(e -> e.getStudent().getStudentCode().equals(studentCode)
+                        && e.getSection().getSemester().isOpen())
+                .count();
     }
 
     private void findStudent(String code) {
@@ -389,9 +566,9 @@ class EnrollmentControllerTest {
         return new Course(id, code, "Học phần " + code, credits, null);
     }
 
-    private static ClassSection section(FakeClassSectionDAO sectionDAO, FakeScheduleDAO scheduleDAO,
-                                        String code, Course course, Semester semester, int max,
-                                        int day, int start, int end, String room) throws SQLException {
+    private ClassSection section(FakeClassSectionDAO sectionDAO, String code, Course course,
+                                 Semester semester, int max, int day, int start, int end,
+                                 String room) throws SQLException {
         ClassSection s = new ClassSection(code, course, semester, "GV A", max);
         sectionDAO.insert(s);
         scheduleDAO.insert(new Schedule(s, day, start, end, room));
