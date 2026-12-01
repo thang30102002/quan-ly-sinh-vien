@@ -13,7 +13,7 @@ public class EnrollmentSectionTableModel extends ListTableModel<EnrollmentRow> {
 
     public EnrollmentSectionTableModel() {
         super(new String[] {"Mã lớp", "Học phần", "Tín chỉ", "Lịch học", "Sĩ số"},
-              new Class<?>[] {String.class, String.class, Integer.class, String.class, String.class});
+              new Class<?>[] {String.class, String.class, Integer.class, String.class, EnrollmentRow.Seats.class});
     }
 
     @Override
@@ -23,7 +23,7 @@ public class EnrollmentSectionTableModel extends ListTableModel<EnrollmentRow> {
             case COL_COURSE_NAME -> row.section().getCourse() != null ? row.section().getCourse().getName() : null;
             case COL_CREDITS -> row.credits();
             case COL_SCHEDULE -> row.scheduleText();
-            case COL_SEATS -> row.seatText();
+            case COL_SEATS -> row.seats();
             default -> throw new IndexOutOfBoundsException("Không có cột " + column);
         };
     }

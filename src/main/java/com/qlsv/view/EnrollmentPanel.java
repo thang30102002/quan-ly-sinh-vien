@@ -231,6 +231,15 @@ public class EnrollmentPanel extends JPanel {
         lblStatus.setText(text == null || text.isEmpty() ? " " : text);
     }
 
+    /** Bật/tắt nút Đăng ký và Hủy (tắt khi học kỳ không mở đăng ký, BR-26). */
+    public void setActionsEnabled(boolean enabled) {
+        btnRegister.setEnabled(enabled);
+        btnCancel.setEnabled(enabled);
+        String reason = enabled ? null : "Học kỳ này không mở đăng ký";
+        btnRegister.setToolTipText(enabled ? "Đăng ký lớp đang chọn ở bảng bên trái" : reason);
+        btnCancel.setToolTipText(enabled ? "Hủy đăng ký lớp đang chọn ở bảng bên phải" : reason);
+    }
+
     public String getCreditsText() {
         return lblCredits.getText();
     }

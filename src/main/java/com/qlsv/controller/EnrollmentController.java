@@ -47,6 +47,7 @@ public class EnrollmentController {
     private final TimetableTableModel timetableModel = new TimetableTableModel();
     private DialogHandler dialogs = DialogHandler.swing();
 
+    /** Sinh viên đang thao tác; chỉ đổi khi bấm Tìm thành công, null khi tìm thất bại. */
     private Student currentStudent;
     /** Đang nạp lại combo học kỳ bằng code, bỏ qua sự kiện chọn học kỳ. */
     private boolean updatingSemesters;
@@ -88,6 +89,7 @@ public class EnrollmentController {
     /**
      * Nạp lại danh sách học kỳ (có thể đã đổi ở tab khác) và thông tin sinh viên đang chọn,
      * rồi tải lại bảng. Lần đầu chọn sẵn học kỳ đang mở đăng ký, nếu không có thì học kỳ đầu tiên.
+     * Mỗi lỗi chỉ báo một hộp thoại: không tải được học kỳ thì dừng, không tải tiếp bảng.
      */
     public void reloadLookups() {
         try {
@@ -104,13 +106,28 @@ public class EnrollmentController {
             } finally {
                 updatingSemesters = false;
             }
-            if (currentStudent != null) {
-                // trạng thái, họ tên có thể vừa sửa ở tab Sinh viên; sinh viên có thể đã bị xóa
-                currentStudent = studentService.findById(currentStudent.getId());
-                view.setStudentInfo(currentStudent);
-            }
         } catch (BusinessException ex) {
+            showLoadFailed();
             error("Không tải được danh sách học kỳ.\n" + ex.getMessage());
+            return;
+        }
+
+        if (currentStudent != null) {
+            try {
+                // trạng thái, họ tên có thể vừa sửa ở tab Sinh viên; sinh viên có thể đã bị xóa
+                Student reloaded = studentService.findById(currentStudent.getId());
+                if (reloaded == null) {
+                    clearStudent();
+                } else {
+                    currentStudent = reloaded;
+                    view.setStudentInfo(reloaded);
+                }
+            } catch (BusinessException ex) {
+                clearStudent();
+                showLoadFailed();
+                error("Không tải được thông tin sinh viên.\n" + ex.getMessage());
+                return;
+            }
         }
         refresh();
     }
@@ -118,35 +135,43 @@ public class EnrollmentController {
     /**
      * Tải lại hai bảng, tổng tín chỉ và thời khóa biểu theo học kỳ và sinh viên đang chọn.
      * Chưa chọn sinh viên thì bảng trái liệt kê mọi lớp của học kỳ, bảng phải và lưới để trống.
+     * Dùng 4 truy vấn cho cả học kỳ (lớp, lịch, sĩ số, đăng ký của sinh viên), không truy vấn
+     * theo từng lớp, để giao diện không bị đơ khi học kỳ có nhiều lớp.
      */
     public void refresh() {
         Semester semester = view.getSelectedSemester();
         if (semester == null) {
             clearTables();
+            view.setActionsEnabled(false);
             view.setStatusText("Chưa có học kỳ nào, hãy thêm học kỳ ở tab Học kỳ");
             return;
         }
         try {
-            Map<Integer, Integer> enrollmentIdBySection = new HashMap<>();
+            Map<Integer, Enrollment> enrollmentBySection = new HashMap<>();
             if (currentStudent != null) {
                 for (Enrollment e : enrollmentService.findByStudentAndSemester(currentStudent.getId(), semester.getId())) {
-                    enrollmentIdBySection.put(e.getSection().getId(), e.getId());
+                    enrollmentBySection.put(e.getSection().getId(), e);
                 }
             }
+            List<ClassSection> sections = sectionService.findBySemester(semester.getId());
+            Map<Integer, List<Schedule>> schedulesBySection = scheduleService.findBySections(
+                    sections.stream().map(ClassSection::getId).toList());
+            Map<Integer, Integer> countBySection = enrollmentService.countBySemester(semester.getId());
 
             List<EnrollmentRow> available = new ArrayList<>();
             List<EnrollmentRow> registered = new ArrayList<>();
             List<Schedule> timetable = new ArrayList<>();
             int credits = 0;
-            for (ClassSection section : sectionService.findBySemester(semester.getId())) {
-                List<Schedule> schedules = scheduleService.findBySection(section.getId());
-                int count = enrollmentService.countBySection(section.getId());
-                Integer enrollmentId = enrollmentIdBySection.get(section.getId());
-                EnrollmentRow row = new EnrollmentRow(section, schedules, count, enrollmentId);
-                if (enrollmentId == null) {
-                    available.add(row);
+            for (ClassSection section : sections) {
+                List<Schedule> schedules = schedulesBySection.getOrDefault(section.getId(), List.of());
+                int count = countBySection.getOrDefault(section.getId(), 0);
+                Enrollment enrollment = enrollmentBySection.get(section.getId());
+                if (enrollment == null) {
+                    available.add(new EnrollmentRow(section, schedules, count));
                     continue;
                 }
+                EnrollmentRow row = new EnrollmentRow(section, schedules, count, enrollment.getId(),
+                        hasAnyGrade(enrollment));
                 registered.add(row);
                 credits += row.credits();
                 for (Schedule s : schedules) {
@@ -160,19 +185,33 @@ public class EnrollmentController {
             registeredModel.setItems(registered);
             timetableModel.setSchedules(timetable);
             view.setCredits(currentStudent != null ? credits : null, EnrollmentService.MAX_CREDITS_PER_SEMESTER);
+            view.setActionsEnabled(semester.isOpen());
             view.setStatusText("Học kỳ " + semester.getSemesterCode()
                     + (semester.isOpen() ? " đang mở đăng ký" : " không mở đăng ký, chỉ xem được"));
         } catch (BusinessException ex) {
-            clearTables();
+            showLoadFailed();
             error("Không tải được dữ liệu đăng ký.\n" + ex.getMessage());
         }
+    }
+
+    /** Xóa dữ liệu đang hiện để người dùng không thao tác trên số liệu cũ sau khi tải lỗi. */
+    private void showLoadFailed() {
+        clearTables();
+        view.setActionsEnabled(false);
+        view.setStatusText("Không tải được dữ liệu, hãy bấm Làm mới");
     }
 
     private void clearTables() {
         availableModel.setItems(List.of());
         registeredModel.setItems(List.of());
         timetableModel.setSchedules(List.of());
-        view.setCredits(currentStudent != null ? 0 : null, EnrollmentService.MAX_CREDITS_PER_SEMESTER);
+        // không biết tổng tín chỉ thật nên hiện "–", không hiện 0
+        view.setCredits(null, EnrollmentService.MAX_CREDITS_PER_SEMESTER);
+    }
+
+    private void clearStudent() {
+        currentStudent = null;
+        view.setStudentInfo(null);
     }
 
     // ---------------------------------------------------------------- thao tác
@@ -182,6 +221,9 @@ public class EnrollmentController {
         try {
             Student found = studentService.findByCode(code);
             if (found == null) {
+                // bỏ sinh viên trước đó để không đăng ký/hủy nhầm cho người đó
+                clearStudent();
+                refresh();
                 error("Không tìm thấy sinh viên có mã " + code.trim().toUpperCase());
                 return;
             }
@@ -190,15 +232,18 @@ public class EnrollmentController {
             view.setStudentInfo(found);
             refresh();
         } catch (ValidationException ex) {
+            clearStudent();
+            refresh();
             warning(ex.getMessage());
         } catch (BusinessException ex) {
+            clearStudent();
+            showLoadFailed();
             error(ex.getMessage());
         }
     }
 
     public void onRegister() {
-        if (currentStudent == null) {
-            warning("Vui lòng tìm và chọn sinh viên trước khi đăng ký!");
+        if (!requireStudentMatchesInput("đăng ký")) {
             return;
         }
         EnrollmentRow row = availableModel.getSelectedItem(view.getTblAvailable());
@@ -218,8 +263,7 @@ public class EnrollmentController {
     }
 
     public void onCancel() {
-        if (currentStudent == null) {
-            warning("Vui lòng tìm và chọn sinh viên trước khi hủy đăng ký!");
+        if (!requireStudentMatchesInput("hủy đăng ký")) {
             return;
         }
         EnrollmentRow row = registeredModel.getSelectedItem(view.getTblRegistered());
@@ -228,6 +272,16 @@ public class EnrollmentController {
             return;
         }
         ClassSection section = row.section();
+        // Kiểm tra trước khi hỏi xác nhận để không hỏi rồi mới từ chối; Service vẫn kiểm tra lại
+        Semester semester = view.getSelectedSemester();
+        if (semester == null || !semester.isOpen()) {
+            error("Chỉ được hủy đăng ký trong học kỳ đang mở (BR-26)");
+            return;
+        }
+        if (row.graded()) {
+            error("Không thể hủy đăng ký lớp " + section.getSectionCode() + " vì đã có điểm (BR-15)");
+            return;
+        }
         int answer = dialogs.showConfirm(view, "Hủy đăng ký lớp " + section + " của sinh viên "
                 + currentStudent.getStudentCode() + "?", TITLE_CONFIRM_CANCEL, JOptionPane.YES_NO_OPTION);
         if (answer != JOptionPane.YES_OPTION) {
@@ -240,6 +294,30 @@ public class EnrollmentController {
             error("Không hủy được đăng ký lớp " + section.getSectionCode() + ":\n" + ex.getMessage());
         }
         refresh();
+    }
+
+    /**
+     * Chỉ cho thao tác khi đã tìm được sinh viên và mã trong ô vẫn là mã của sinh viên đó.
+     * Nếu người dùng đã gõ mã khác mà chưa bấm Tìm thì từ chối, tránh ghi nhầm sinh viên.
+     */
+    private boolean requireStudentMatchesInput(String action) {
+        if (currentStudent == null) {
+            warning("Vui lòng tìm và chọn sinh viên trước khi " + action + "!");
+            return false;
+        }
+        String typed = view.getTxtStudentCode().getText().trim().toUpperCase();
+        if (!typed.equals(currentStudent.getStudentCode())) {
+            warning("Mã sinh viên trong ô (" + (typed.isEmpty() ? "trống" : typed)
+                    + ") khác sinh viên đang chọn (" + currentStudent.getStudentCode()
+                    + "). Hãy bấm Tìm trước khi " + action + ".");
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean hasAnyGrade(Enrollment e) {
+        return e.getAttendance() != null || e.getMidterm() != null
+                || e.getFinalExam() != null || e.getTotal() != null;
     }
 
     // ---------------------------------------------------------------- tiện ích

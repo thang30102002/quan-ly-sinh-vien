@@ -14,12 +14,35 @@ import java.util.stream.Collectors;
  * @param schedules     các buổi học của lớp
  * @param enrolledCount số sinh viên đã đăng ký lớp
  * @param enrollmentId  id lượt đăng ký của sinh viên đang chọn, null nếu chưa đăng ký lớp này
+ * @param graded        lượt đăng ký đã có ít nhất một điểm thành phần (không được hủy, BR-15)
  */
 public record EnrollmentRow(ClassSection section, List<Schedule> schedules, int enrolledCount,
-                            Integer enrollmentId) {
+                            Integer enrollmentId, boolean graded) {
+
+    /**
+     * Sĩ số hiển thị dạng "35/40" nhưng so sánh theo số đã đăng ký (rồi sĩ số tối đa), để sắp xếp
+     * cột không theo chữ ("10/40" phải đứng sau "2/40").
+     */
+    public record Seats(int enrolled, int max) implements Comparable<Seats> {
+        @Override
+        public int compareTo(Seats other) {
+            int byEnrolled = Integer.compare(enrolled, other.enrolled);
+            return byEnrolled != 0 ? byEnrolled : Integer.compare(max, other.max);
+        }
+
+        @Override
+        public String toString() {
+            return enrolled + "/" + max;
+        }
+    }
 
     public EnrollmentRow {
         schedules = schedules == null ? List.of() : List.copyOf(schedules);
+    }
+
+    /** Dòng của lớp chưa đăng ký. */
+    public EnrollmentRow(ClassSection section, List<Schedule> schedules, int enrolledCount) {
+        this(section, schedules, enrolledCount, null, false);
     }
 
     public int credits() {
@@ -40,9 +63,13 @@ public record EnrollmentRow(ClassSection section, List<Schedule> schedules, int 
                 .collect(Collectors.joining("; "));
     }
 
+    public Seats seats() {
+        return new Seats(enrolledCount, section.getMaxStudents());
+    }
+
     /** Dạng "35/40". */
     public String seatText() {
-        return enrolledCount + "/" + section.getMaxStudents();
+        return seats().toString();
     }
 
     public boolean isFull() {
