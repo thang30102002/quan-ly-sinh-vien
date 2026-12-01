@@ -25,6 +25,7 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -151,6 +152,15 @@ public class EnrollmentService {
             return enrollmentDAO.countBySection(sectionId);
         } catch (SQLException e) {
             throw databaseError("đếm sĩ số lớp học phần", e);
+        }
+    }
+
+    /** @return map id lớp → sĩ số hiện tại, cho mọi lớp của học kỳ (thiếu khóa nghĩa là 0) */
+    public Map<Integer, Integer> countBySemester(int semesterId) {
+        try {
+            return enrollmentDAO.countBySemester(semesterId);
+        } catch (SQLException e) {
+            throw databaseError("đếm sĩ số các lớp học phần", e);
         }
     }
 

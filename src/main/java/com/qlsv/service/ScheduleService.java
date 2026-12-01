@@ -16,8 +16,11 @@ import com.qlsv.model.Schedule;
 import com.qlsv.model.Student;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -134,6 +137,23 @@ public class ScheduleService {
             return scheduleDAO.findBySection(sectionId);
         } catch (SQLException e) {
             throw databaseError("tải thời khóa biểu của lớp", e);
+        }
+    }
+
+    /**
+     * Lấy buổi học của nhiều lớp bằng một truy vấn, gom theo id lớp.
+     *
+     * @return map id lớp → các buổi học (sắp theo thứ rồi tiết); lớp chưa có buổi nào thì không có khóa
+     */
+    public Map<Integer, List<Schedule>> findBySections(List<Integer> sectionIds) {
+        try {
+            Map<Integer, List<Schedule>> result = new HashMap<>();
+            for (Schedule s : scheduleDAO.findBySections(sectionIds)) {
+                result.computeIfAbsent(s.getSection().getId(), k -> new ArrayList<>()).add(s);
+            }
+            return result;
+        } catch (SQLException e) {
+            throw databaseError("tải thời khóa biểu của các lớp", e);
         }
     }
 

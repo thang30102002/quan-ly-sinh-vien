@@ -90,6 +90,25 @@ public class ScheduleDAOImpl implements ScheduleDAO {
         }
     }
 
+    @Override
+    public List<Schedule> findBySections(List<Integer> sectionIds) throws SQLException {
+        List<Schedule> result = new ArrayList<>();
+        if (sectionIds == null || sectionIds.isEmpty()) {
+            return result;
+        }
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     SELECT_SQL + " WHERE section_id = ANY(?) ORDER BY section_id, day_of_week, start_period")) {
+            ps.setArray(1, conn.createArrayOf("integer", sectionIds.toArray()));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapRow(rs));
+                }
+            }
+            return result;
+        }
+    }
+
     /** Chuyển dòng hiện tại thành Schedule; lớp học phần chỉ mang id. */
     Schedule mapRow(ResultSet rs) throws SQLException {
         ClassSection section = new ClassSection();
