@@ -142,6 +142,24 @@ public class StudentService {
         }
     }
 
+    /**
+     * Tìm sinh viên theo mã (vd SV2026001). Mã được bỏ khoảng trắng hai đầu và đổi sang chữ hoa
+     * trước khi tìm, vì CSDL so khớp mã có phân biệt hoa thường.
+     *
+     * @return sinh viên có mã này, hoặc null nếu không có
+     * @throws ValidationException nếu mã để trống
+     */
+    public Student findByCode(String studentCode) {
+        if (studentCode == null || studentCode.isBlank()) {
+            throw new ValidationException("Vui lòng nhập mã sinh viên");
+        }
+        try {
+            return studentDAO.findByCode(studentCode.trim().toUpperCase());
+        } catch (SQLException e) {
+            throw databaseError("tìm sinh viên theo mã", e);
+        }
+    }
+
     /** @return toàn bộ sinh viên, sắp theo mã */
     public List<Student> findAll() {
         try {

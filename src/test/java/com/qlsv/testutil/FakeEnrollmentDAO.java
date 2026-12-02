@@ -137,6 +137,16 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
         return countBySection(sectionId);
     }
 
+    /** Bản giả không biết lớp nào chưa có ai đăng ký nên chỉ trả về lớp có ít nhất một lượt. */
+    @Override
+    public Map<Integer, Integer> countBySemester(int semesterId) {
+        Map<Integer, Integer> result = new LinkedHashMap<>();
+        byId.values().stream()
+                .filter(e -> e.getSection().getSemester().getId().equals(semesterId))
+                .forEach(e -> result.merge(e.getSection().getId(), 1, Integer::sum));
+        return result;
+    }
+
     @Override
     public List<Schedule> findSchedulesByStudentAndSemester(int studentId, int semesterId) {
         List<Schedule> result = new ArrayList<>();

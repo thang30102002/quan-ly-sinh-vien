@@ -64,10 +64,25 @@ public class FakeScheduleDAO implements ScheduleDAO {
 
     @Override
     public List<Schedule> findBySection(int sectionId) {
+        findBySectionCalls++;
         List<Schedule> list = new ArrayList<>();
         byId.values().stream().filter(s -> s.getSection().getId() == sectionId)
                 .forEach(s -> list.add(copy(s)));
         list.sort(Comparator.comparingInt(Schedule::getDayOfWeek)
+                .thenComparingInt(Schedule::getStartPeriod));
+        return list;
+    }
+
+    /** Số lần gọi {@link #findBySection}, để test kiểm tra màn hình dùng truy vấn gộp. */
+    public int findBySectionCalls;
+
+    @Override
+    public List<Schedule> findBySections(List<Integer> sectionIds) {
+        List<Schedule> list = new ArrayList<>();
+        byId.values().stream().filter(s -> sectionIds.contains(s.getSection().getId()))
+                .forEach(s -> list.add(copy(s)));
+        list.sort(Comparator.comparingInt((Schedule s) -> s.getSection().getId())
+                .thenComparingInt(Schedule::getDayOfWeek)
                 .thenComparingInt(Schedule::getStartPeriod));
         return list;
     }

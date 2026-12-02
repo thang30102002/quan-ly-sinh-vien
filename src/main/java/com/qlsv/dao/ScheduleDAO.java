@@ -29,4 +29,12 @@ public interface ScheduleDAO {
 
     /** @return các buổi học của lớp, sắp theo thứ rồi tiết bắt đầu */
     List<Schedule> findBySection(int sectionId) throws SQLException;
+
+    /**
+     * Lấy buổi học của nhiều lớp bằng một truy vấn (tab Đăng ký cần lịch của mọi lớp trong học kỳ).
+     *
+     * @return các buổi học của các lớp này, sắp theo lớp, thứ rồi tiết bắt đầu; danh sách rỗng
+     *         nếu {@code sectionIds} rỗng
+     */
+    List<Schedule> findBySections(List<Integer> sectionIds) throws SQLException;
 }

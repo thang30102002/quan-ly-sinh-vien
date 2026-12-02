@@ -6,6 +6,7 @@ import com.qlsv.model.Schedule;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Truy cập bảng enrollments và lịch học đã đăng ký của sinh viên.
@@ -47,6 +48,13 @@ public interface EnrollmentDAO {
     int countBySection(int sectionId) throws SQLException;
 
     int countBySection(Connection conn, int sectionId) throws SQLException;
+
+    /**
+     * Đếm sĩ số mọi lớp của học kỳ bằng một truy vấn.
+     *
+     * @return map id lớp → số sinh viên đã đăng ký; lớp chưa có ai đăng ký có giá trị 0
+     */
+    Map<Integer, Integer> countBySemester(int semesterId) throws SQLException;
 
     List<Schedule> findSchedulesByStudentAndSemester(int studentId, int semesterId) throws SQLException;
 

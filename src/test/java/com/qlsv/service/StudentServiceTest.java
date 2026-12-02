@@ -61,6 +61,16 @@ class StudentServiceTest {
     }
 
     @Test
+    void findByCode_chuanHoaMaTruocKhiTim() {
+        service.add(newStudent("SV2026001", "Nguyễn Văn An"));
+
+        assertEquals("SV2026001", service.findByCode("  sv2026001 ").getStudentCode());
+        assertNull(service.findByCode("SV2099999"));
+        assertThrows(ValidationException.class, () -> service.findByCode("  "));
+        assertThrows(ValidationException.class, () -> service.findByCode(null));
+    }
+
+    @Test
     void add_maTrung_nemBusinessException() {
         service.add(newStudent("SV2026001", "Nguyễn Văn An"));
 

@@ -18,7 +18,9 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Cài đặt {@link EnrollmentDAO} bằng JDBC.
@@ -32,6 +34,11 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
 
     private static final String COUNT_BY_SECTION_SQL =
             "SELECT COUNT(*) FROM enrollments WHERE section_id = ?";
+
+    private static final String COUNT_BY_SEMESTER_SQL =
+            "SELECT cs.id, COUNT(e.id) FROM class_sections cs"
+            + " LEFT JOIN enrollments e ON e.section_id = cs.id"
+            + " WHERE cs.semester_id = ? GROUP BY cs.id";
 
     private static final String SELECT_ENROLLMENT_SQL =
             "SELECT e.id, e.registered_at, e.attendance, e.midterm, e.final_exam, e.total, e.letter, e.gpa4,"
@@ -195,6 +202,21 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getInt(1) : 0;
             }
+        }
+    }
+
+    @Override
+    public Map<Integer, Integer> countBySemester(int semesterId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(COUNT_BY_SEMESTER_SQL)) {
+            ps.setInt(1, semesterId);
+            Map<Integer, Integer> result = new HashMap<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.put(rs.getInt(1), rs.getInt(2));
+                }
+            }
+            return result;
         }
     }
 

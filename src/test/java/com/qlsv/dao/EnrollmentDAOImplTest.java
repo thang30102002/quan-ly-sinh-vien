@@ -21,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,6 +83,33 @@ class EnrollmentDAOImplTest {
         assertNull(enrollmentDAO.findById(e1.getId()));
         assertFalse(enrollmentDAO.cancel(e1.getId()));
         assertEquals(1, enrollmentDAO.countBySection(section.getId()));
+    }
+
+    @Test
+    void truyVanGop_demSiSoVaLayLichCaHocKy() throws SQLException {
+        Student st = createStudent("SV2097004", "Phạm Văn Gộp");
+        Semester sem = createSemester("2097-3", false);
+        Course c1 = createCourse("ZX903", 3);
+        Course c2 = createCourse("ZX904", 2);
+        ClassSection busy = createSection("ZX903-01", c1, sem, 30);
+        ClassSection empty = createSection("ZX904-01", c2, sem, 30);
+        scheduleDAO.insert(new Schedule(busy, 4, 4, 6, "P2"));
+        scheduleDAO.insert(new Schedule(busy, 2, 1, 3, "P1"));
+        scheduleDAO.insert(new Schedule(empty, 3, 7, 9, "P3"));
+        enrollmentDAO.register(new Enrollment(st, busy));
+
+        Map<Integer, Integer> counts = enrollmentDAO.countBySemester(sem.getId());
+        assertEquals(2, counts.size());
+        assertEquals(1, counts.get(busy.getId()));
+        assertEquals(0, counts.get(empty.getId()));
+
+        List<Schedule> schedules = scheduleDAO.findBySections(List.of(busy.getId(), empty.getId()));
+        assertEquals(3, schedules.size());
+        assertEquals(busy.getId(), schedules.get(0).getSection().getId());
+        assertEquals(2, schedules.get(0).getDayOfWeek());
+        assertEquals(4, schedules.get(1).getDayOfWeek());
+        assertEquals(1, scheduleDAO.findBySections(List.of(empty.getId())).size());
+        assertTrue(scheduleDAO.findBySections(List.of()).isEmpty());
     }
 
     @Test
