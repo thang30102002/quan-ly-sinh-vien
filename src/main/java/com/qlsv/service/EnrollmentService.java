@@ -12,7 +12,6 @@ import com.qlsv.dao.ScheduleDAOImpl;
 import com.qlsv.dao.StudentDAO;
 import com.qlsv.dao.StudentDAOImpl;
 import com.qlsv.exception.BusinessException;
-import com.qlsv.exception.ValidationException;
 import com.qlsv.model.ClassSection;
 import com.qlsv.model.Enrollment;
 import com.qlsv.model.Schedule;
@@ -21,7 +20,6 @@ import com.qlsv.model.Student;
 import com.qlsv.model.StudentStatus;
 import com.qlsv.util.DBConnection;
 
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -35,21 +33,11 @@ public class EnrollmentService {
 
     public static final int MAX_CREDITS_PER_SEMESTER = 12;
 
-    @FunctionalInterface
-    interface ConnectionSupplier {
-        Connection get() throws SQLException;
-    }
-
-    @FunctionalInterface
-    private interface SqlTransaction<T> {
-        T execute(Connection conn) throws SQLException;
-    }
-
     private final StudentDAO studentDAO;
     private final ClassSectionDAO classSectionDAO;
     private final ScheduleDAO scheduleDAO;
     private final EnrollmentDAO enrollmentDAO;
-    private final ConnectionSupplier connectionSupplier;
+    private final ServiceSupport.ConnectionSupplier connectionSupplier;
 
     public EnrollmentService() {
         this(new StudentDAOImpl(), new ClassSectionDAOImpl(), new ScheduleDAOImpl(),
@@ -59,12 +47,12 @@ public class EnrollmentService {
     public EnrollmentService(StudentDAO studentDAO, ClassSectionDAO classSectionDAO,
                              ScheduleDAO scheduleDAO, EnrollmentDAO enrollmentDAO) {
         this(studentDAO, classSectionDAO, scheduleDAO, enrollmentDAO,
-                EnrollmentService::createNoOpConnection);
+                ServiceSupport::createNoOpConnection);
     }
 
     EnrollmentService(StudentDAO studentDAO, ClassSectionDAO classSectionDAO,
                       ScheduleDAO scheduleDAO, EnrollmentDAO enrollmentDAO,
-                      ConnectionSupplier connectionSupplier) {
+                      ServiceSupport.ConnectionSupplier connectionSupplier) {
         this.studentDAO = Objects.requireNonNull(studentDAO, "studentDAO");
         this.classSectionDAO = Objects.requireNonNull(classSectionDAO, "classSectionDAO");
         this.scheduleDAO = Objects.requireNonNull(scheduleDAO, "scheduleDAO");
@@ -267,59 +255,10 @@ public class EnrollmentService {
                 || enrollment.getTotal() != null;
     }
 
-    private <T> T runInTransaction(String action, SqlTransaction<T> work) {
-        try (Connection conn = connectionSupplier.get()) {
-            conn.setAutoCommit(false);
-            try {
-                T result = work.execute(conn);
-                conn.commit();
-                return result;
-            } catch (BusinessException | ValidationException e) {
-                rollbackQuietly(conn, e);
-                throw e;
-            } catch (SQLException e) {
-                rollbackQuietly(conn, e);
-                if (isUniqueViolation(e)) {
-                    throw new BusinessException("Sinh viên đã đăng ký lớp học phần này (BR-05)", e);
-                }
-                throw databaseError(action, e);
-            } catch (RuntimeException e) {
-                rollbackQuietly(conn, e);
-                throw e;
-            } finally {
-                restoreAutoCommitQuietly(conn);
-            }
-        } catch (SQLException e) {
-            throw databaseError(action, e);
-        }
-    }
-
-    private static void rollbackQuietly(Connection conn, Throwable primary) {
-        try {
-            conn.rollback();
-        } catch (SQLException e) {
-            primary.addSuppressed(e);
-        }
-    }
-
-    private static void restoreAutoCommitQuietly(Connection conn) {
-        try {
-            conn.setAutoCommit(true);
-        } catch (SQLException ignored) {
-        }
-    }
-
-    private static Connection createNoOpConnection() {
-        return (Connection) Proxy.newProxyInstance(
-                Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "getAutoCommit" -> true;
-                    case "isClosed" -> false;
-                    case "equals" -> args != null && args.length == 1 && proxy == args[0];
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "toString" -> "NoOpConnection";
-                    default -> null;
-                });
+    private <T> T runInTransaction(String action, ServiceSupport.SqlTransaction<T> work) {
+        return ServiceSupport.runInTransaction(connectionSupplier, action, work,
+                e -> isUniqueViolation(e)
+                        ? new BusinessException("Sinh viên đã đăng ký lớp học phần này (BR-05)", e)
+                        : databaseError(action, e));
     }
 }
