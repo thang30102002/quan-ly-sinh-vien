@@ -59,4 +59,8 @@ public interface EnrollmentDAO {
     List<Schedule> findSchedulesByStudentAndSemester(int studentId, int semesterId) throws SQLException;
 
     List<Schedule> findSchedulesByStudentAndSemester(Connection conn, int studentId, int semesterId) throws SQLException;
+
+    void updateGrades(List<Enrollment> enrollments) throws SQLException;
+
+    void updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException;
 }

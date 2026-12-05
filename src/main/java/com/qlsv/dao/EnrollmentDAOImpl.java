@@ -32,6 +32,10 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
 
     private static final String DELETE_SQL = "DELETE FROM enrollments WHERE id = ?";
 
+    private static final String UPDATE_GRADES_SQL =
+            "UPDATE enrollments SET attendance = ?, midterm = ?, final_exam = ?,"
+            + " total = ?, letter = ?, gpa4 = ? WHERE id = ?";
+
     private static final String COUNT_BY_SECTION_SQL =
             "SELECT COUNT(*) FROM enrollments WHERE section_id = ?";
 
@@ -240,6 +244,52 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
                 }
             }
             return result;
+        }
+    }
+
+    @Override
+    public void updateGrades(List<Enrollment> enrollments) throws SQLException {
+        if (enrollments == null || enrollments.isEmpty()) {
+            return;
+        }
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                updateGrades(conn, enrollments);
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    e.addSuppressed(rollbackEx);
+                }
+                throw e;
+            } finally {
+                try {
+                    conn.setAutoCommit(true);
+                } catch (SQLException ignored) {
+                }
+            }
+        }
+    }
+
+    @Override
+    public void updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException {
+        if (enrollments == null || enrollments.isEmpty()) {
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(UPDATE_GRADES_SQL)) {
+            for (Enrollment enrollment : enrollments) {
+                ps.setBigDecimal(1, enrollment.getAttendance());
+                ps.setBigDecimal(2, enrollment.getMidterm());
+                ps.setBigDecimal(3, enrollment.getFinalExam());
+                ps.setBigDecimal(4, enrollment.getTotal());
+                ps.setString(5, enrollment.getLetter());
+                ps.setBigDecimal(6, enrollment.getGpa4());
+                ps.setInt(7, enrollment.getId());
+                ps.addBatch();
+            }
+            ps.executeBatch();
         }
     }
 
