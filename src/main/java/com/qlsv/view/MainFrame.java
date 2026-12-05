@@ -5,12 +5,14 @@ import com.qlsv.controller.CourseController;
 import com.qlsv.controller.EnrollmentController;
 import com.qlsv.controller.SemesterController;
 import com.qlsv.controller.StudentController;
+import com.qlsv.controller.TranscriptController;
 import com.qlsv.service.ClassSectionService;
 import com.qlsv.service.CourseService;
 import com.qlsv.service.EnrollmentService;
 import com.qlsv.service.ScheduleService;
 import com.qlsv.service.SemesterService;
 import com.qlsv.service.StudentService;
+import com.qlsv.service.TranscriptService;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -53,6 +55,10 @@ public class MainFrame extends JFrame {
         EnrollmentController enrollmentController = new EnrollmentController(enrollmentPanel,
                 semesterService, studentService, sectionService, scheduleService, new EnrollmentService());
 
+        TranscriptPanel transcriptPanel = new TranscriptPanel();
+        TranscriptController transcriptController = new TranscriptController(transcriptPanel,
+                studentService, new TranscriptService());
+
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Sinh viên", studentPanel);
         tabs.addTab("Học phần", coursePanel);
@@ -61,6 +67,7 @@ public class MainFrame extends JFrame {
         tabs.addTab("Đăng ký", enrollmentPanel);
         // Các tab dưới đây sẽ được thay bằng Panel thật ở #14, #16
         tabs.addTab("Nhập điểm", placeholder("Nhập điểm"));
+        tabs.addTab("Bảng điểm", transcriptPanel);
         tabs.addTab("Báo cáo", placeholder("Thống kê và báo cáo"));
         add(tabs, BorderLayout.CENTER);
 
@@ -70,6 +77,8 @@ public class MainFrame extends JFrame {
                 sectionController.reloadLookups();
             } else if (tabs.getSelectedComponent() == enrollmentPanel) {
                 enrollmentController.reloadLookups();
+            } else if (tabs.getSelectedComponent() == transcriptPanel) {
+                transcriptController.reloadLookups();
             }
         });
 
