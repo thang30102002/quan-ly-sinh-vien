@@ -175,6 +175,16 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
     }
 
     @Override
+    public List<Enrollment> findByStudent(int studentId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return queryEnrollments(conn,
+                    SELECT_ENROLLMENT_SQL + " WHERE e.student_id = ?"
+                    + " ORDER BY sem.start_date, sem.semester_code, cs.section_code",
+                    studentId);
+        }
+    }
+
+    @Override
     public List<Enrollment> findBySection(int sectionId) throws SQLException {
         try (Connection conn = DBConnection.getConnection()) {
             return findBySection(conn, sectionId);

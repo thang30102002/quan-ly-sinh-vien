@@ -41,6 +41,12 @@ public interface EnrollmentDAO {
 
     List<Enrollment> findByStudentAndSemester(Connection conn, int studentId, int semesterId) throws SQLException;
 
+    /**
+     * Mọi lượt đăng ký của một sinh viên ở mọi học kỳ, kèm lớp, học phần và học kỳ,
+     * xếp theo ngày bắt đầu học kỳ rồi mã lớp (dùng cho bảng điểm cá nhân).
+     */
+    List<Enrollment> findByStudent(int studentId) throws SQLException;
+
     List<Enrollment> findBySection(int sectionId) throws SQLException;
 
     List<Enrollment> findBySection(Connection conn, int sectionId) throws SQLException;
