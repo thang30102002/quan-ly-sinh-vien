@@ -4,6 +4,7 @@ import static com.qlsv.service.ServiceSupport.databaseError;
 
 import com.qlsv.dao.EnrollmentDAO;
 import com.qlsv.dao.EnrollmentDAOImpl;
+import com.qlsv.exception.BusinessException;
 import com.qlsv.exception.ValidationException;
 import com.qlsv.model.Enrollment;
 import com.qlsv.model.Student;
@@ -12,6 +13,7 @@ import com.qlsv.util.DBConnection;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +22,9 @@ import java.util.Objects;
  * Nghiệp vụ nhập điểm theo lớp học phần (BR-08, BR-09, BR-10, BR-11).
  */
 public class GradeService {
+
+    /** Mã lỗi PostgreSQL khi vi phạm ràng buộc CHECK. */
+    private static final String SQLSTATE_CHECK_VIOLATION = "23514";
 
     private final EnrollmentDAO enrollmentDAO;
     private final ServiceSupport.ConnectionSupplier connectionSupplier;
@@ -45,6 +50,14 @@ public class GradeService {
         }
     }
 
+    /**
+     * Lưu điểm cho các lượt đăng ký truyền vào trong một transaction: một dòng sai thì không
+     * lưu dòng nào. Nơi gọi nên chỉ truyền các dòng đã sửa để không ghi đè điểm người khác
+     * vừa nhập cho dòng mình không đụng tới.
+     *
+     * @throws ValidationException điểm thành phần sai (BR-08)
+     * @throws BusinessException   lượt đăng ký không còn tồn tại, hoặc CSDL từ chối lưu
+     */
     public void saveSectionGrades(List<Enrollment> enrollments) {
         if (enrollments == null || enrollments.isEmpty()) {
             return;
@@ -54,9 +67,34 @@ public class GradeService {
             for (Enrollment source : enrollments) {
                 prepared.add(prepareForSave(source));
             }
-            enrollmentDAO.updateGrades(conn, prepared);
+            int[] counts = enrollmentDAO.updateGrades(conn, prepared);
+            for (int i = 0; i < prepared.size(); i++) {
+                // SUCCESS_NO_INFO: driver không báo số dòng, coi như đã ghi
+                if (i >= counts.length || (counts[i] != 1 && counts[i] != Statement.SUCCESS_NO_INFO)) {
+                    throw new BusinessException(studentPrefix(prepared.get(i).getStudent())
+                            + "lượt đăng ký không còn tồn tại (có thể vừa bị hủy hoặc xóa). "
+                            + "Chưa có điểm nào được lưu, vui lòng tải lại bảng điểm.");
+                }
+            }
             return null;
-        }, null);
+        }, GradeService::translateSaveError);
+    }
+
+    /**
+     * Đổi lỗi CSDL khi chạy batch thành thông báo tiếng Việt, không hiện câu SQL và lỗi tiếng Anh.
+     * PostgreSQL bọc lỗi thật trong {@link java.sql.BatchUpdateException} nên phải lấy qua
+     * {@code getNextException()}. Không nêu được sinh viên nào gây lỗi vì pgjdbc đánh dấu
+     * EXECUTE_FAILED cho mọi câu trong batch.
+     */
+    private static BusinessException translateSaveError(SQLException e) {
+        SQLException root = e.getNextException() != null ? e.getNextException() : e;
+        if (SQLSTATE_CHECK_VIOLATION.equals(root.getSQLState())) {
+            return new BusinessException("CSDL từ chối lưu vì điểm không hợp lệ: điểm thành phần "
+                    + "phải từ 0 đến 10 (BR-08), điểm tổng kết phải khớp công thức (BR-09), "
+                    + "điểm chữ và hệ 4 phải khớp bảng quy đổi (BR-10). Chưa có điểm nào được lưu.", e);
+        }
+        return new BusinessException("Không lưu được bảng điểm do lỗi kết nối hoặc lỗi CSDL. "
+                + "Chưa có điểm nào được lưu, vui lòng thử lại.", e);
     }
 
     public static BigDecimal parseScore(Object value, String fieldLabel) {

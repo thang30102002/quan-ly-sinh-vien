@@ -20,6 +20,7 @@ import com.qlsv.testutil.FakeScheduleDAO;
 
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
+import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -148,10 +149,50 @@ class GradeServiceTest {
         e.setFinalExam(new BigDecimal("8.0"));
         enrollmentDAO.failOnUpdateGrades = new SQLException("db failure", "08006");
 
-        assertThrows(BusinessException.class, () -> service.saveSectionGrades(List.of(e)));
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.saveSectionGrades(List.of(e)));
+        assertTrue(ex.getMessage().contains("Chưa có điểm nào được lưu"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("db failure"), "Không hiện thông báo gốc của CSDL");
         assertTrue(tx.rolledBack);
         assertFalse(tx.committed);
         assertNull(enrollmentDAO.findById(e.getId()).getTotal());
+    }
+
+    @Test
+    void saveSectionGrades_viPhamCheckTrongBatch_baoTiengVietKemMaBR() throws SQLException {
+        Enrollment e = registerStudent(1, "SV2026001", "Nguyễn Văn An");
+        e.setAttendance(new BigDecimal("8.0"));
+        BatchUpdateException batch = new BatchUpdateException(
+                "Batch entry 0 UPDATE enrollments SET ... was aborted", "23514", new int[]{-3});
+        batch.setNextException(new SQLException(
+                "ERROR: new row for relation \"enrollments\" violates check constraint", "23514"));
+        enrollmentDAO.failOnUpdateGrades = batch;
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.saveSectionGrades(List.of(e)));
+        assertTrue(ex.getMessage().contains("BR-08"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("BR-09"));
+        assertTrue(ex.getMessage().contains("BR-10"));
+        assertFalse(ex.getMessage().contains("Batch entry"));
+        assertFalse(ex.getMessage().contains("ERROR"));
+        assertTrue(tx.rolledBack);
+    }
+
+    @Test
+    void saveSectionGrades_luotDangKyDaBiXoa_rollbackVaNeuTenSinhVien() throws SQLException {
+        Enrollment e1 = registerStudent(1, "SV2026001", "Nguyễn Văn An");
+        Enrollment e2 = registerStudent(2, "SV2026002", "Trần Thị Bình");
+        enrollmentDAO.byId.remove(e2.getId());
+
+        e1.setAttendance(new BigDecimal("9.0"));
+        e2.setAttendance(new BigDecimal("8.0"));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.saveSectionGrades(List.of(e1, e2)));
+        assertTrue(ex.getMessage().contains("SV2026002"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("không còn tồn tại"));
+        assertTrue(tx.rolledBack);
+        assertFalse(tx.committed);
     }
 
     @Test
