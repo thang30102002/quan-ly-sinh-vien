@@ -39,6 +39,7 @@ public class GradePanel extends JPanel {
     private final JButton btnReload = new JButton("Tải lại");
     private final JButton btnSave = new JButton("Lưu điểm");
     private final JButton btnExport = new JButton("Xuất Excel");
+    private final JButton btnImport = new JButton("Nhập từ Excel");
 
     private Consumer<String> validationErrorHandler = msg -> {
     };
@@ -90,7 +91,11 @@ public class GradePanel extends JPanel {
         btnSave.setToolTipText("Lưu điểm cho cả lớp học phần trong một giao dịch");
         btnExport.setToolTipText("Xuất bảng điểm lớp học phần đang chọn ra file Excel (.xlsx)");
 
+        btnImport.setToolTipText("Đọc điểm từ file Excel có cột Mã SV, Chuyên cần, Giữa kỳ, Cuối kỳ;"
+                + " điểm được điền vào bảng, chưa lưu");
+
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.add(btnImport);
         buttons.add(btnExport);
         buttons.add(btnReload);
         buttons.add(btnSave);
@@ -184,6 +189,10 @@ public class GradePanel extends JPanel {
 
     public JButton getBtnExport() {
         return btnExport;
+    }
+
+    public JButton getBtnImport() {
+        return btnImport;
     }
 
     private final class ScoreCellEditor extends DefaultCellEditor {

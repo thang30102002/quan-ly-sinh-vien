@@ -25,6 +25,17 @@ public class RecordingDialogHandler implements DialogHandler {
     /** Tên file Controller gợi ý ở lần hỏi nơi lưu gần nhất; null nếu chưa hỏi. */
     public String lastSuggestedFileName;
 
+    /** File trả về khi Controller hỏi file cần mở; null nghĩa là người dùng bấm Hủy. */
+    public Path openFile;
+    /** Số lần Controller hỏi file cần mở. */
+    public int openFileRequests;
+
+    @Override
+    public Path chooseOpenFile(Component parent, String title) {
+        openFileRequests++;
+        return openFile;
+    }
+
     @Override
     public Path chooseSaveFile(Component parent, String title, String suggestedName) {
         lastSuggestedFileName = suggestedName;

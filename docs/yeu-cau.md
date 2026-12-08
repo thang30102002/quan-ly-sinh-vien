@@ -67,6 +67,11 @@ Bảng phân quyền chi tiết:
 - Thống kê theo học kỳ: số sinh viên theo xếp loại học lực, danh sách sinh viên có GPA cao nhất / bị cảnh báo (GPA học kỳ < 1.0).
 - Xuất bảng điểm cá nhân, bảng điểm lớp học phần và danh sách sinh viên ra file CSV/Excel.
 - Nhập danh sách sinh viên từ file CSV. Dòng nào không hợp lệ thì báo lỗi kèm số dòng, các dòng hợp lệ vẫn được nhập.
+- Nhập điểm một lớp học phần từ file Excel (.xlsx, .xls) có các cột *Mã SV*, *Chuyên cần*, *Giữa kỳ*, *Cuối kỳ*; dùng được ngay file bảng điểm lớp đã xuất. Quy định:
+  - Điểm đọc được chỉ điền vào bảng nhập điểm ở trạng thái **chưa lưu**; người dùng xem lại rồi bấm *Lưu điểm* (điểm tổng kết, điểm chữ vẫn do phần mềm tính theo BR-09, BR-10).
+  - Ô điểm để trống thì **giữ nguyên** điểm đang có (không xóa điểm).
+  - Dòng lỗi được bỏ qua và báo kèm số dòng trong file: mã sinh viên không thuộc lớp, mã lặp lại trong file, điểm sai (BR-08). Các dòng đúng vẫn được điền.
+  - File ghi rõ là bảng điểm của lớp học phần khác lớp đang chọn thì từ chối cả file.
 
 ## 4. Quy tắc nghiệp vụ
 

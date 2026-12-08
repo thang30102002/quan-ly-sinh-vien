@@ -72,6 +72,15 @@ public interface DialogHandler {
     }
 
     /**
+     * Hỏi file Excel cần mở (lọc {@code *.xlsx}, {@code *.xls}).
+     *
+     * @return file người dùng chọn, hoặc null nếu bấm Hủy
+     */
+    default Path chooseOpenFile(Component parent, String title) {
+        return ExcelFileChooser.chooseOpenFile(parent, title);
+    }
+
+    /**
      * Bỏ mã quy tắc khỏi thông báo trước khi hiển thị:
      * "Số tín chỉ phải từ 1 đến 6 (BR-18)" → "Số tín chỉ phải từ 1 đến 6".
      * Ngoặc không bắt đầu bằng "BR-" như "(3)" được giữ nguyên.

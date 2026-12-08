@@ -28,6 +28,7 @@ import com.qlsv.view.GradeTableModel;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -383,6 +384,111 @@ class GradeControllerTest {
         assertEquals(JOptionPane.WARNING_MESSAGE, dialogs.lastMessageType);
         assertEquals("Chưa chọn lớp học phần để xuất bảng điểm", dialogs.lastMessage);
         assertNull(dialogs.lastSuggestedFileName);
+    }
+
+    // ---------- Nhập điểm từ Excel (#17) ----------
+
+    @Test
+    void onImport_dienDiemVaoBangChuaLuu_bamLuuMoiGhiCSDL(@TempDir Path dir) throws IOException {
+        dialogs.openFile = writeGrades(dir,
+                new Object[] {"Mã SV", "Chuyên cần", "Giữa kỳ", "Cuối kỳ"},
+                new Object[] {"SV2026001", 9, 7, 6.5},
+                new Object[] {"SV2026002", null, 8, null});
+
+        controller.onImport();
+
+        assertEquals(JOptionPane.INFORMATION_MESSAGE, dialogs.lastMessageType);
+        assertTrue(dialogs.lastMessage.startsWith("Đã đọc điểm của 2 sinh viên từ file diem.xlsx."));
+        assertTrue(dialogs.lastMessage.contains("Có 2 sinh viên có điểm khác điểm đã lưu"));
+        // 9×0.1 + 7×0.3 + 6.5×0.6 = 6.9, tính lại như khi gõ tay (BR-09)
+        assertEquals("6.9", view.getTblGrades().getValueAt(0, GradeTableModel.COL_TOTAL));
+        assertEquals("8.0", view.getTblGrades().getValueAt(1, GradeTableModel.COL_MIDTERM));
+        assertEquals("", view.getTblGrades().getValueAt(1, GradeTableModel.COL_TOTAL));
+        // chưa ghi CSDL cho tới khi bấm Lưu điểm
+        assertNull(enrollmentDAO.findById(e1.getId()).getTotal());
+
+        controller.onSave();
+
+        assertEquals(new BigDecimal("6.9"), enrollmentDAO.findById(e1.getId()).getTotal());
+        assertEquals(new BigDecimal("8.0"), enrollmentDAO.findById(e2.getId()).getMidterm());
+    }
+
+    @Test
+    void onImport_oTrong_giuNguyenDiemDangCo(@TempDir Path dir) throws IOException {
+        view.getTblGrades().setValueAt("5.0", 1, GradeTableModel.COL_ATTENDANCE);
+        dialogs.openFile = writeGrades(dir,
+                new Object[] {"Mã SV", "Chuyên cần", "Giữa kỳ", "Cuối kỳ"},
+                new Object[] {"SV2026002", null, 8, null});
+
+        controller.onImport();
+
+        assertEquals("5.0", view.getTblGrades().getValueAt(1, GradeTableModel.COL_ATTENDANCE));
+        assertEquals("8.0", view.getTblGrades().getValueAt(1, GradeTableModel.COL_MIDTERM));
+        assertTrue(dialogs.lastMessage.contains("kể cả các điểm đã sửa trước đó"));
+    }
+
+    @Test
+    void onImport_coDongLoi_canhBaoKemSoDong_dongDungVanDien(@TempDir Path dir) throws IOException {
+        dialogs.openFile = writeGrades(dir,
+                new Object[] {"Mã SV", "Chuyên cần", "Giữa kỳ", "Cuối kỳ"},
+                new Object[] {"SV2026001", 9, 7, 6.5},
+                new Object[] {"SV2026999", 9, 7, 6.5},
+                new Object[] {"SV2026002", 12, 7, 6.5});
+
+        controller.onImport();
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialogs.lastMessageType);
+        assertTrue(dialogs.lastMessage.contains("2 dòng bị bỏ qua:"));
+        assertTrue(dialogs.lastMessage.contains("- Dòng 3: Sinh viên SV2026999 không thuộc lớp IT101-01"));
+        assertTrue(dialogs.lastMessage.contains("- Dòng 4: Điểm chuyên cần"));
+        dialogs.assertNoRuleCodes();
+        assertEquals("6.9", view.getTblGrades().getValueAt(0, GradeTableModel.COL_TOTAL));
+        assertEquals("", view.getTblGrades().getValueAt(1, GradeTableModel.COL_ATTENDANCE));
+    }
+
+    @Test
+    void onImport_fileCuaLopKhac_baoLoiVaKhongDoiBang(@TempDir Path dir) throws IOException {
+        dialogs.openFile = writeGrades(dir,
+                new Object[] {"Lớp học phần: IT101-02 - Nhập môn lập trình (3 tín chỉ)"},
+                new Object[] {"Mã SV", "Chuyên cần", "Giữa kỳ", "Cuối kỳ"},
+                new Object[] {"SV2026001", 9, 7, 6.5});
+
+        controller.onImport();
+
+        assertEquals(JOptionPane.ERROR_MESSAGE, dialogs.lastMessageType);
+        assertTrue(dialogs.lastMessage.startsWith("File là bảng điểm của lớp IT101-02"));
+        assertEquals("", view.getTblGrades().getValueAt(0, GradeTableModel.COL_ATTENDANCE));
+    }
+
+    @Test
+    void onImport_bamHuy_khongLamGi() {
+        dialogs.openFile = null;
+
+        controller.onImport();
+
+        assertEquals(1, dialogs.openFileRequests);
+        assertTrue(dialogs.messages.isEmpty());
+    }
+
+    /** Ghi file diem.xlsx; mỗi mảng là một dòng, null là ô trống, Number ghi dạng số. */
+    private static Path writeGrades(Path dir, Object[]... rows) throws IOException {
+        Path file = dir.resolve("diem.xlsx");
+        try (Workbook wb = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(file)) {
+            Sheet sheet = wb.createSheet();
+            for (int r = 0; r < rows.length; r++) {
+                org.apache.poi.ss.usermodel.Row row = sheet.createRow(r);
+                for (int c = 0; c < rows[r].length; c++) {
+                    Object v = rows[r][c];
+                    if (v instanceof Number n) {
+                        row.createCell(c).setCellValue(n.doubleValue());
+                    } else if (v != null) {
+                        row.createCell(c).setCellValue(v.toString());
+                    }
+                }
+            }
+            wb.write(out);
+        }
+        return file;
     }
 
     private Semester findSemester(String code) {

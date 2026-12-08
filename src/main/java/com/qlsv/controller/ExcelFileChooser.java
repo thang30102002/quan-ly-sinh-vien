@@ -11,8 +11,9 @@ import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * Hộp thoại chọn nơi lưu file Excel bằng {@link JFileChooser}; dùng trong
- * {@link DialogHandler#chooseSaveFile}. Nhớ thư mục lưu lần trước trong phiên làm việc.
+ * Hộp thoại chọn file Excel để lưu hoặc mở bằng {@link JFileChooser}; dùng trong
+ * {@link DialogHandler#chooseSaveFile} và {@link DialogHandler#chooseOpenFile}. Nhớ thư mục dùng
+ * lần trước trong phiên làm việc.
  */
 final class ExcelFileChooser {
 
@@ -39,5 +40,18 @@ final class ExcelFileChooser {
             // Không ghi đè: mở lại hộp thoại để chọn tên khác
         }
         return null;
+    }
+
+    static Path chooseOpenFile(Component parent, String title) {
+        JFileChooser chooser = new JFileChooser(lastDirectory);
+        chooser.setDialogTitle(title);
+        chooser.setAcceptAllFileFilterUsed(false);
+        chooser.setFileFilter(new FileNameExtensionFilter("Bảng tính Excel (*.xlsx, *.xls)", "xlsx", "xls"));
+        if (chooser.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+        Path file = chooser.getSelectedFile().toPath();
+        lastDirectory = file.toAbsolutePath().getParent().toFile();
+        return file;
     }
 }
