@@ -65,4 +65,15 @@ public interface EnrollmentDAO {
     List<Schedule> findSchedulesByStudentAndSemester(int studentId, int semesterId) throws SQLException;
 
     List<Schedule> findSchedulesByStudentAndSemester(Connection conn, int studentId, int semesterId) throws SQLException;
+
+    /**
+     * Ghi điểm thành phần, tổng kết, điểm chữ, hệ 4 cho từng lượt đăng ký bằng một batch.
+     *
+     * @return số dòng bị ảnh hưởng của từng câu UPDATE, cùng thứ tự với {@code enrollments};
+     *         0 nghĩa là lượt đăng ký không còn tồn tại
+     */
+    int[] updateGrades(List<Enrollment> enrollments) throws SQLException;
+
+    /** Như {@link #updateGrades(List)} nhưng chạy trong transaction của {@code conn}. */
+    int[] updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException;
 }

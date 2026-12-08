@@ -18,6 +18,7 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
     private final FakeScheduleDAO scheduleDAO;
     private int nextId = 1;
     public SQLException failOnRegister;
+    public SQLException failOnUpdateGrades;
 
     public FakeEnrollmentDAO(FakeScheduleDAO scheduleDAO) {
         this.scheduleDAO = scheduleDAO;
@@ -181,5 +182,29 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
     @Override
     public List<Schedule> findSchedulesByStudentAndSemester(Connection conn, int studentId, int semesterId) {
         return findSchedulesByStudentAndSemester(studentId, semesterId);
+    }
+
+    @Override
+    public int[] updateGrades(List<Enrollment> enrollments) throws SQLException {
+        if (failOnUpdateGrades != null) {
+            throw failOnUpdateGrades;
+        }
+        if (enrollments == null) {
+            return new int[0];
+        }
+        int[] counts = new int[enrollments.size()];
+        for (int i = 0; i < enrollments.size(); i++) {
+            Enrollment enrollment = enrollments.get(i);
+            if (byId.containsKey(enrollment.getId())) {
+                byId.put(enrollment.getId(), copy(enrollment));
+                counts[i] = 1;
+            }
+        }
+        return counts;
+    }
+
+    @Override
+    public int[] updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException {
+        return updateGrades(enrollments);
     }
 }

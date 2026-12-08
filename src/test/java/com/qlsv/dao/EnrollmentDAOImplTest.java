@@ -1,5 +1,6 @@
 package com.qlsv.dao;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -17,6 +18,7 @@ import com.qlsv.model.StudentStatus;
 import com.qlsv.util.DBConnection;
 
 import java.math.BigDecimal;
+import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -27,6 +29,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class EnrollmentDAOImplTest {
 
@@ -167,6 +170,69 @@ class EnrollmentDAOImplTest {
         }
 
         assertEquals(0, enrollmentDAO.countBySection(section.getId()));
+    }
+
+    @Test
+    void updateGrades_batchCommitVaRollbackKhiLoi() throws SQLException {
+        Student st1 = createStudent("SV2097004", "Nguyễn Văn Điểm 1");
+        Student st2 = createStudent("SV2097005", "Trần Thị Điểm 2");
+        Semester sem = createSemester("2097-3", false);
+        Course course = createCourse("ZX905", 3);
+        ClassSection section = createSection("ZX905-01", course, sem, 30);
+
+        Enrollment e1 = new Enrollment(st1, section);
+        Enrollment e2 = new Enrollment(st2, section);
+        enrollmentDAO.register(e1);
+        enrollmentDAO.register(e2);
+
+        e1.setAttendance(new BigDecimal("9.0"));
+        e1.setMidterm(new BigDecimal("7.0"));
+        e1.setFinalExam(new BigDecimal("6.5"));
+        e1.setTotal(new BigDecimal("6.9"));
+        e1.setLetter("C+");
+        e1.setGpa4(new BigDecimal("2.5"));
+
+        e2.setAttendance(new BigDecimal("10.0"));
+        e2.setMidterm(new BigDecimal("8.0"));
+        e2.setFinalExam(new BigDecimal("8.5"));
+        e2.setTotal(new BigDecimal("8.5"));
+        e2.setLetter("A");
+        e2.setGpa4(new BigDecimal("4.0"));
+
+        int[] counts = enrollmentDAO.updateGrades(List.of(e1, e2));
+        assertArrayEquals(new int[]{1, 1}, counts);
+
+        Enrollment saved1 = enrollmentDAO.findById(e1.getId());
+        Enrollment saved2 = enrollmentDAO.findById(e2.getId());
+        assertEquals(new BigDecimal("6.9"), saved1.getTotal());
+        assertEquals("C+", saved1.getLetter());
+        assertEquals(new BigDecimal("8.5"), saved2.getTotal());
+        assertEquals("A", saved2.getLetter());
+
+        e1.setTotal(new BigDecimal("9.9"));
+        e2.setAttendance(new BigDecimal("11.0"));
+        BatchUpdateException ex = assertThrows(BatchUpdateException.class,
+                () -> enrollmentDAO.updateGrades(List.of(e1, e2)));
+        // Lỗi thật của PostgreSQL nằm ở getNextException(); GradeService dựa vào mã này để báo tiếng Việt
+        assertEquals("23514", ex.getNextException().getSQLState());
+
+        assertEquals(new BigDecimal("6.9"), enrollmentDAO.findById(e1.getId()).getTotal());
+        assertEquals(new BigDecimal("10.0"), enrollmentDAO.findById(e2.getId()).getAttendance());
+    }
+
+    @Test
+    void updateGrades_luotDangKyKhongConTonTai_traVeSoDong0() throws SQLException {
+        Student st = createStudent("SV2097006", "Lê Văn Điểm 3");
+        Semester sem = createSemester("2097-1", false);
+        Course course = createCourse("ZX906", 3);
+        ClassSection section = createSection("ZX906-01", course, sem, 30);
+
+        Enrollment e = new Enrollment(st, section);
+        enrollmentDAO.register(e);
+        assertTrue(enrollmentDAO.cancel(e.getId()));
+
+        e.setAttendance(new BigDecimal("8.0"));
+        assertArrayEquals(new int[]{0}, enrollmentDAO.updateGrades(List.of(e)));
     }
 
     private Student createStudent(String code, String name) throws SQLException {
