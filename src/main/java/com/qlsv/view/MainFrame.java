@@ -76,7 +76,7 @@ public class MainFrame extends JFrame {
             } else if (tabs.getSelectedComponent() == enrollmentPanel) {
                 enrollmentController.reloadLookups();
             } else if (tabs.getSelectedComponent() == gradePanel) {
-                gradeController.reloadLookups();
+                gradeController.onTabSelected();
             }
         });
 

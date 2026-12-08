@@ -46,8 +46,9 @@ public class GradePanel extends JPanel {
         super(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        tblGrades.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
-
+        // Không bật "terminateEditOnFocusLost": khi ô đang sai mà focus rời bảng, Swing gọi
+        // cancelCellEditing và giá trị vừa gõ bị bỏ đi không báo. Controller tự gọi
+        // stopCellEditing trước khi lưu hoặc tải lại, ô sai thì giữ nguyên trạng thái đang sửa.
         add(buildTopBar(), BorderLayout.NORTH);
         add(buildTableArea(), BorderLayout.CENTER);
         add(buildBottomBar(), BorderLayout.SOUTH);
