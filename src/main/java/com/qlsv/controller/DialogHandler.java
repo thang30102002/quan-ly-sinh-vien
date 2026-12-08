@@ -9,7 +9,7 @@ import javax.swing.JOptionPane;
  * Hiển thị hộp thoại cho Controller. Tách thành interface để test thay bằng bản ghi lại
  * thông báo, không phải bật cửa sổ thật.
  * <p>
- * Các hàm {@link #info}, {@link #warning}, {@link #error}, {@link #confirmDelete} dùng chung cho
+ * Các hàm {@link #info}, {@link #warning}, {@link #error}, {@link #confirm}, {@link #confirmDelete} dùng chung cho
  * mọi Controller để tiêu đề và kiểu hộp thoại thống nhất; bản cài đặt chỉ cần hai hàm gốc.
  * <p>
  * Thông báo trong code và exception vẫn ghi mã quy tắc (vd "(BR-18)") để truy vết, nhưng
@@ -21,6 +21,7 @@ public interface DialogHandler {
     String TITLE_INFO = "Thông báo";
     String TITLE_WARNING = "Cảnh báo";
     String TITLE_ERROR = "Lỗi";
+    String TITLE_CONFIRM = "Xác nhận";
     String TITLE_CONFIRM_DELETE = "Xác nhận xóa";
 
     /** Cặp ngoặc chứa mã quy tắc, vd " (BR-18)", " (BR-01, BR-17)", kèm khoảng trắng phía trước. */
@@ -43,6 +44,12 @@ public interface DialogHandler {
     /** Báo lỗi nhập liệu, lỗi nghiệp vụ hoặc lỗi CSDL. */
     default void error(Component parent, String message) {
         showMessage(parent, withoutRuleCodes(message), TITLE_ERROR, JOptionPane.ERROR_MESSAGE);
+    }
+
+    /** Hỏi xác nhận chung (Có/Không), ví dụ bỏ thay đổi chưa lưu. @return true nếu người dùng chọn Có */
+    default boolean confirm(Component parent, String message) {
+        return showConfirm(parent, withoutRuleCodes(message), TITLE_CONFIRM, JOptionPane.YES_NO_OPTION)
+                == JOptionPane.YES_OPTION;
     }
 
     /** Hỏi xác nhận xóa (Có/Không). @return true nếu người dùng chọn Có */

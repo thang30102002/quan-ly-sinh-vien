@@ -1,0 +1,312 @@
+package com.qlsv.controller;
+
+import com.qlsv.exception.BusinessException;
+import com.qlsv.exception.ValidationException;
+import com.qlsv.model.ClassSection;
+import com.qlsv.model.Enrollment;
+import com.qlsv.model.Semester;
+import com.qlsv.service.ClassSectionService;
+import com.qlsv.service.GradeService;
+import com.qlsv.service.SemesterService;
+import com.qlsv.view.GradePanel;
+import com.qlsv.view.GradeTableModel;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Objects;
+
+import javax.swing.JComboBox;
+import javax.swing.JTable;
+import javax.swing.event.TableModelEvent;
+
+/**
+ * Xử lý sự kiện cho {@link GradePanel}: chọn học kỳ, lớp học phần, nhập điểm và lưu các dòng đã sửa.
+ * <p>
+ * Điểm đã nhập nhưng chưa lưu không bị tải đè mà không báo: đổi học kỳ, đổi lớp, "Làm mới",
+ * "Tải lại" đều hỏi xác nhận trước; quay lại tab thì giữ nguyên bảng.
+ */
+public class GradeController {
+
+    private static final BigDecimal PASS_THRESHOLD = new BigDecimal("4.0");
+
+    private final GradePanel view;
+    private final SemesterService semesterService;
+    private final ClassSectionService sectionService;
+    private final GradeService gradeService;
+    private final GradeTableModel tableModel = new GradeTableModel();
+
+    private DialogHandler dialogs = DialogHandler.swing();
+    private boolean updatingLookups;
+
+    /** Học kỳ và lớp đang hiển thị, để chọn lại khi người dùng không muốn bỏ thay đổi chưa lưu. */
+    private Semester shownSemester;
+    private ClassSection shownSection;
+
+    public GradeController(GradePanel view, SemesterService semesterService,
+                           ClassSectionService sectionService, GradeService gradeService) {
+        this.view = Objects.requireNonNull(view, "view");
+        this.semesterService = Objects.requireNonNull(semesterService, "semesterService");
+        this.sectionService = Objects.requireNonNull(sectionService, "sectionService");
+        this.gradeService = Objects.requireNonNull(gradeService, "gradeService");
+
+        this.view.setTableModel(tableModel);
+        this.view.setValidationErrorHandler(this::showError);
+        initEvents();
+    }
+
+    public void setDialogHandler(DialogHandler dialogs) {
+        this.dialogs = Objects.requireNonNull(dialogs, "dialogs");
+    }
+
+    private void initEvents() {
+        view.getCboSemester().addActionListener(e -> {
+            if (!updatingLookups) {
+                onSemesterSelected();
+            }
+        });
+        view.getCboSection().addActionListener(e -> {
+            if (!updatingLookups) {
+                onSectionSelected();
+            }
+        });
+        view.getBtnRefresh().addActionListener(e -> {
+            if (confirmDiscardChanges()) {
+                reloadLookups();
+            }
+        });
+        view.getBtnReload().addActionListener(e -> {
+            if (confirmDiscardChanges()) {
+                loadGrades();
+            }
+        });
+        view.getBtnSave().addActionListener(e -> onSave());
+
+        tableModel.addTableModelListener(e -> {
+            if (e.getType() == TableModelEvent.UPDATE) {
+                updateSummary();
+            }
+        });
+    }
+
+    /**
+     * Gọi khi người dùng chuyển sang tab "Nhập điểm". Còn ô đang sửa hoặc điểm chưa lưu thì giữ
+     * nguyên bảng, không tải lại từ CSDL.
+     */
+    public void onTabSelected() {
+        if (view.getTblGrades().isEditing() || tableModel.hasUnsavedChanges()) {
+            return;
+        }
+        reloadLookups();
+    }
+
+    /** Tải lại danh sách học kỳ, lớp và bảng điểm; không hỏi xác nhận (nơi gọi tự kiểm tra). */
+    public void reloadLookups() {
+        Semester currentSem = (Semester) view.getCboSemester().getSelectedItem();
+        ClassSection currentSec = (ClassSection) view.getCboSection().getSelectedItem();
+        Integer preferredSemesterId = currentSem != null ? currentSem.getId() : null;
+        Integer preferredSectionId = currentSec != null ? currentSec.getId() : null;
+
+        try {
+            List<Semester> semesters = semesterService.findAll();
+            if (preferredSemesterId == null) {
+                preferredSemesterId = findOpenSemesterId(semesters);
+            }
+            updatingLookups = true;
+            try {
+                view.setSemesters(semesters, preferredSemesterId);
+            } finally {
+                updatingLookups = false;
+            }
+            loadSections(preferredSectionId);
+        } catch (BusinessException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    public void onSemesterChanged() {
+        loadSections(null);
+    }
+
+    public void loadGrades() {
+        cancelActiveEdit();
+        ClassSection section = (ClassSection) view.getCboSection().getSelectedItem();
+        shownSection = section;
+        if (section == null) {
+            clearGrades("Chưa có lớp học phần");
+            return;
+        }
+        try {
+            List<Enrollment> enrollments = gradeService.findBySection(section.getId());
+            tableModel.setItems(enrollments);
+            updateSummary();
+            view.setStatus("Lớp " + section.getSectionCode());
+        } catch (BusinessException ex) {
+            // Không giữ điểm của lớp cũ dưới tên lớp mới
+            clearGrades("Chưa tải được bảng điểm");
+            showError(ex.getMessage());
+        }
+    }
+
+    public void onSave() {
+        if (!commitActiveEdit()) {
+            return;
+        }
+        ClassSection section = (ClassSection) view.getCboSection().getSelectedItem();
+        if (section == null) {
+            showError("Chưa chọn lớp học phần");
+            return;
+        }
+        if (tableModel.getItems().isEmpty()) {
+            showError("Lớp học phần chưa có sinh viên để lưu điểm");
+            return;
+        }
+        // Chỉ lưu dòng đã sửa để không ghi đè điểm người khác vừa nhập cho các dòng còn lại
+        List<Enrollment> changed = tableModel.getChangedItems();
+        if (changed.isEmpty()) {
+            dialogs.info(view, "Không có thay đổi nào để lưu");
+            return;
+        }
+        try {
+            gradeService.saveSectionGrades(changed);
+            dialogs.info(view, "Đã lưu điểm cho " + changed.size() + " sinh viên lớp "
+                    + section.getSectionCode() + " thành công!");
+            loadGrades();
+        } catch (ValidationException | BusinessException ex) {
+            showError(ex.getMessage());
+        } catch (Exception ex) {
+            showError("Đã xảy ra lỗi khi lưu điểm: " + ex.getMessage());
+        }
+    }
+
+    private void onSemesterSelected() {
+        Semester selected = (Semester) view.getCboSemester().getSelectedItem();
+        if (selected == shownSemester) {
+            return;
+        }
+        if (!confirmDiscardChanges()) {
+            reselect(view.getCboSemester(), shownSemester);
+            return;
+        }
+        onSemesterChanged();
+    }
+
+    private void onSectionSelected() {
+        ClassSection selected = (ClassSection) view.getCboSection().getSelectedItem();
+        if (selected == shownSection) {
+            return;
+        }
+        if (!confirmDiscardChanges()) {
+            reselect(view.getCboSection(), shownSection);
+            return;
+        }
+        loadGrades();
+    }
+
+    /**
+     * Trước khi bỏ dữ liệu đang hiển thị: chốt ô đang sửa, rồi hỏi nếu còn điểm chưa lưu.
+     *
+     * @return true nếu được phép tải dữ liệu khác; false nếu ô đang sửa sai hoặc người dùng chọn Không
+     */
+    private boolean confirmDiscardChanges() {
+        if (!commitActiveEdit()) {
+            return false;
+        }
+        List<Enrollment> changed = tableModel.getChangedItems();
+        if (changed.isEmpty()) {
+            return true;
+        }
+        String sectionCode = shownSection != null ? " lớp " + shownSection.getSectionCode() : "";
+        return dialogs.confirm(view, "Bảng điểm" + sectionCode + " có " + changed.size()
+                + " sinh viên đã sửa điểm nhưng chưa lưu. Bỏ các thay đổi này?");
+    }
+
+    private <T> void reselect(JComboBox<T> combo, T item) {
+        updatingLookups = true;
+        try {
+            combo.setSelectedItem(item);
+        } finally {
+            updatingLookups = false;
+        }
+    }
+
+    private void loadSections(Integer preferredSectionId) {
+        Semester semester = (Semester) view.getCboSemester().getSelectedItem();
+        shownSemester = semester;
+        if (semester == null) {
+            setSections(List.of(), null);
+            loadGrades();
+            return;
+        }
+        try {
+            List<ClassSection> sections = sectionService.findBySemester(semester.getId());
+            setSections(sections, preferredSectionId);
+            loadGrades();
+        } catch (BusinessException ex) {
+            // Không giữ danh sách lớp và bảng điểm của học kỳ cũ dưới học kỳ mới
+            setSections(List.of(), null);
+            shownSection = null;
+            cancelActiveEdit();
+            clearGrades("Chưa tải được danh sách lớp học phần");
+            showError(ex.getMessage());
+        }
+    }
+
+    private void setSections(List<ClassSection> sections, Integer preferredSectionId) {
+        updatingLookups = true;
+        try {
+            view.setSections(sections, preferredSectionId);
+        } finally {
+            updatingLookups = false;
+        }
+    }
+
+    private void clearGrades(String summary) {
+        tableModel.setItems(List.of());
+        view.setSummaryText(summary);
+        view.setStatus(" ");
+    }
+
+    private void updateSummary() {
+        List<Enrollment> items = tableModel.getItems();
+        long gradedCount = items.stream().filter(e -> e.getTotal() != null).count();
+        long passedCount = items.stream()
+                .filter(e -> e.getTotal() != null && e.getTotal().compareTo(PASS_THRESHOLD) >= 0)
+                .count();
+        long changedCount = tableModel.getChangedItems().size();
+        view.setSummaryText("Sĩ số: " + items.size()
+                + " · Đã đủ điểm: " + gradedCount
+                + " · Đạt: " + passedCount
+                + (changedCount > 0 ? " · Chưa lưu: " + changedCount : ""));
+    }
+
+    /**
+     * Chốt giá trị ô đang sửa vào bảng. Giá trị sai thì ô được giữ ở trạng thái đang sửa
+     * (editor đã báo lỗi) để người dùng sửa tiếp, không bị bỏ đi.
+     *
+     * @return false nếu ô đang sửa có giá trị sai
+     */
+    private boolean commitActiveEdit() {
+        JTable table = view.getTblGrades();
+        return !table.isEditing() || table.getCellEditor() == null || table.getCellEditor().stopCellEditing();
+    }
+
+    private void cancelActiveEdit() {
+        JTable table = view.getTblGrades();
+        if (table.isEditing() && table.getCellEditor() != null) {
+            table.getCellEditor().cancelCellEditing();
+        }
+    }
+
+    private static Integer findOpenSemesterId(List<Semester> semesters) {
+        for (Semester s : semesters) {
+            if (s.isOpen()) {
+                return s.getId();
+            }
+        }
+        return null;
+    }
+
+    private void showError(String message) {
+        dialogs.error(view, message);
+    }
+}
