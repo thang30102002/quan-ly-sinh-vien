@@ -168,22 +168,26 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
     }
 
     @Override
-    public void updateGrades(List<Enrollment> enrollments) throws SQLException {
+    public int[] updateGrades(List<Enrollment> enrollments) throws SQLException {
         if (failOnUpdateGrades != null) {
             throw failOnUpdateGrades;
         }
         if (enrollments == null) {
-            return;
+            return new int[0];
         }
-        for (Enrollment enrollment : enrollments) {
+        int[] counts = new int[enrollments.size()];
+        for (int i = 0; i < enrollments.size(); i++) {
+            Enrollment enrollment = enrollments.get(i);
             if (byId.containsKey(enrollment.getId())) {
                 byId.put(enrollment.getId(), copy(enrollment));
+                counts[i] = 1;
             }
         }
+        return counts;
     }
 
     @Override
-    public void updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException {
-        updateGrades(enrollments);
+    public int[] updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException {
+        return updateGrades(enrollments);
     }
 }

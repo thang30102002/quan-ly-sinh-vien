@@ -1,5 +1,6 @@
 package com.qlsv.dao;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -17,6 +18,7 @@ import com.qlsv.model.StudentStatus;
 import com.qlsv.util.DBConnection;
 
 import java.math.BigDecimal;
+import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -159,7 +161,8 @@ class EnrollmentDAOImplTest {
         e2.setLetter("A");
         e2.setGpa4(new BigDecimal("4.0"));
 
-        enrollmentDAO.updateGrades(List.of(e1, e2));
+        int[] counts = enrollmentDAO.updateGrades(List.of(e1, e2));
+        assertArrayEquals(new int[]{1, 1}, counts);
 
         Enrollment saved1 = enrollmentDAO.findById(e1.getId());
         Enrollment saved2 = enrollmentDAO.findById(e2.getId());
@@ -170,10 +173,28 @@ class EnrollmentDAOImplTest {
 
         e1.setTotal(new BigDecimal("9.9"));
         e2.setAttendance(new BigDecimal("11.0"));
-        assertThrows(SQLException.class, () -> enrollmentDAO.updateGrades(List.of(e1, e2)));
+        BatchUpdateException ex = assertThrows(BatchUpdateException.class,
+                () -> enrollmentDAO.updateGrades(List.of(e1, e2)));
+        // Lỗi thật của PostgreSQL nằm ở getNextException(); GradeService dựa vào mã này để báo tiếng Việt
+        assertEquals("23514", ex.getNextException().getSQLState());
 
         assertEquals(new BigDecimal("6.9"), enrollmentDAO.findById(e1.getId()).getTotal());
         assertEquals(new BigDecimal("10.0"), enrollmentDAO.findById(e2.getId()).getAttendance());
+    }
+
+    @Test
+    void updateGrades_luotDangKyKhongConTonTai_traVeSoDong0() throws SQLException {
+        Student st = createStudent("SV2097006", "Lê Văn Điểm 3");
+        Semester sem = createSemester("2097-1", false);
+        Course course = createCourse("ZX906", 3);
+        ClassSection section = createSection("ZX906-01", course, sem, 30);
+
+        Enrollment e = new Enrollment(st, section);
+        enrollmentDAO.register(e);
+        assertTrue(enrollmentDAO.cancel(e.getId()));
+
+        e.setAttendance(new BigDecimal("8.0"));
+        assertArrayEquals(new int[]{0}, enrollmentDAO.updateGrades(List.of(e)));
     }
 
     private Student createStudent(String code, String name) throws SQLException {

@@ -248,15 +248,16 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
     }
 
     @Override
-    public void updateGrades(List<Enrollment> enrollments) throws SQLException {
+    public int[] updateGrades(List<Enrollment> enrollments) throws SQLException {
         if (enrollments == null || enrollments.isEmpty()) {
-            return;
+            return new int[0];
         }
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                updateGrades(conn, enrollments);
+                int[] counts = updateGrades(conn, enrollments);
                 conn.commit();
+                return counts;
             } catch (SQLException | RuntimeException e) {
                 try {
                     conn.rollback();
@@ -274,9 +275,9 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
     }
 
     @Override
-    public void updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException {
+    public int[] updateGrades(Connection conn, List<Enrollment> enrollments) throws SQLException {
         if (enrollments == null || enrollments.isEmpty()) {
-            return;
+            return new int[0];
         }
         try (PreparedStatement ps = conn.prepareStatement(UPDATE_GRADES_SQL)) {
             for (Enrollment enrollment : enrollments) {
@@ -289,7 +290,7 @@ public class EnrollmentDAOImpl implements EnrollmentDAO {
                 ps.setInt(7, enrollment.getId());
                 ps.addBatch();
             }
-            ps.executeBatch();
+            return ps.executeBatch();
         }
     }
 
