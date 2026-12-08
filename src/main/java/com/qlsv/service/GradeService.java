@@ -85,15 +85,18 @@ public class GradeService {
         if (source == null || source.getId() == null) {
             throw new ValidationException("Thiếu thông tin lượt đăng ký để lưu điểm");
         }
-        BigDecimal attendance = normalizeScale(source.getAttendance());
-        BigDecimal midterm = normalizeScale(source.getMidterm());
-        BigDecimal finalExam = normalizeScale(source.getFinalExam());
         BigDecimal total;
         try {
-            total = GpaCalculator.calcTotal(attendance, midterm, finalExam);
+            // BR-08: kiểm tra trên giá trị gốc. Làm tròn trước thì 10.04, -0.04, 8.25 sẽ lọt qua
+            total = GpaCalculator.calcTotal(
+                    source.getAttendance(), source.getMidterm(), source.getFinalExam());
         } catch (ValidationException e) {
             throw new ValidationException(studentPrefix(source.getStudent()) + e.getMessage());
         }
+        // Đã qua kiểm tra nên có tối đa 1 chữ số thập phân, setScale(1) không làm đổi giá trị
+        BigDecimal attendance = normalizeScale(source.getAttendance());
+        BigDecimal midterm = normalizeScale(source.getMidterm());
+        BigDecimal finalExam = normalizeScale(source.getFinalExam());
         String letter = GpaCalculator.toLetter(total);
         BigDecimal gpa4 = GpaCalculator.toGpa4(total);
 

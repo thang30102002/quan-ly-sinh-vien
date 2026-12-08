@@ -119,6 +119,28 @@ class GradeServiceTest {
     }
 
     @Test
+    void saveSectionGrades_BR08_kiemTraTruocKhiLamTron() throws SQLException {
+        assertInvalidComponent("10.04", "8.0", "8.0", "0 đến 10");
+        assertInvalidComponent("8.0", "-0.04", "8.0", "0 đến 10");
+        assertInvalidComponent("8.0", "8.0", "8.25", "1 chữ số thập phân");
+    }
+
+    private void assertInvalidComponent(String attendance, String midterm, String finalExam,
+                                        String expectedMessage) throws SQLException {
+        enrollmentDAO.byId.clear();
+        Enrollment e = registerStudent(1, "SV2026001", "Nguyễn Văn An");
+        e.setAttendance(new BigDecimal(attendance));
+        e.setMidterm(new BigDecimal(midterm));
+        e.setFinalExam(new BigDecimal(finalExam));
+
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> service.saveSectionGrades(List.of(e)));
+        assertTrue(ex.getMessage().contains(expectedMessage), ex.getMessage());
+        assertTrue(ex.getMessage().contains("BR-08"));
+        assertNull(enrollmentDAO.findById(e.getId()).getAttendance());
+    }
+
+    @Test
     void saveSectionGrades_loiSqlKhiBatch_rollbackVaNemBusinessException() throws SQLException {
         Enrollment e = registerStudent(1, "SV2026001", "Nguyễn Văn An");
         e.setAttendance(new BigDecimal("8.0"));
