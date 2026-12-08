@@ -6,6 +6,7 @@ import com.qlsv.controller.EnrollmentController;
 import com.qlsv.controller.GradeController;
 import com.qlsv.controller.SemesterController;
 import com.qlsv.controller.StudentController;
+import com.qlsv.controller.TranscriptController;
 import com.qlsv.service.ClassSectionService;
 import com.qlsv.service.CourseService;
 import com.qlsv.service.EnrollmentService;
@@ -13,6 +14,7 @@ import com.qlsv.service.GradeService;
 import com.qlsv.service.ScheduleService;
 import com.qlsv.service.SemesterService;
 import com.qlsv.service.StudentService;
+import com.qlsv.service.TranscriptService;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -59,6 +61,10 @@ public class MainFrame extends JFrame {
         GradeController gradeController = new GradeController(
                 gradePanel, semesterService, sectionService, new GradeService());
 
+        TranscriptPanel transcriptPanel = new TranscriptPanel();
+        TranscriptController transcriptController = new TranscriptController(transcriptPanel,
+                studentService, new TranscriptService());
+
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Sinh viên", studentPanel);
         tabs.addTab("Học phần", coursePanel);
@@ -66,6 +72,7 @@ public class MainFrame extends JFrame {
         tabs.addTab("Lớp học phần", sectionPanel);
         tabs.addTab("Đăng ký", enrollmentPanel);
         tabs.addTab("Nhập điểm", gradePanel);
+        tabs.addTab("Bảng điểm", transcriptPanel);
         tabs.addTab("Báo cáo", placeholder("Thống kê và báo cáo"));
         add(tabs, BorderLayout.CENTER);
 
@@ -77,6 +84,9 @@ public class MainFrame extends JFrame {
                 enrollmentController.reloadLookups();
             } else if (tabs.getSelectedComponent() == gradePanel) {
                 gradeController.onTabSelected();
+            } else if (tabs.getSelectedComponent() == transcriptPanel) {
+                // điểm có thể vừa nhập ở tab Nhập điểm
+                transcriptController.reloadLookups();
             }
         });
 

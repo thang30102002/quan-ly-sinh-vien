@@ -111,6 +111,23 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
         return findByStudentAndSemester(studentId, semesterId);
     }
 
+    /** Lỗi ném ra ở findByStudent (giả lập mất kết nối). */
+    public SQLException failOnFindByStudent;
+
+    @Override
+    public List<Enrollment> findByStudent(int studentId) throws SQLException {
+        if (failOnFindByStudent != null) {
+            throw failOnFindByStudent;
+        }
+        List<Enrollment> result = new ArrayList<>();
+        byId.values().stream()
+                .filter(e -> e.getStudent().getId().equals(studentId))
+                .forEach(e -> result.add(copy(e)));
+        result.sort(Comparator.comparing((Enrollment e) -> e.getSection().getSemester().getStartDate())
+                .thenComparing(e -> e.getSection().getSectionCode()));
+        return result;
+    }
+
     @Override
     public List<Enrollment> findBySection(int sectionId) {
         List<Enrollment> result = new ArrayList<>();

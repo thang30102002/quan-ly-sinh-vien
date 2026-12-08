@@ -117,6 +117,44 @@ class EnrollmentDAOImplTest {
     }
 
     @Test
+    void findByStudent_moiHocKy_xepTheoThoiGianRoiMaLop() throws SQLException {
+        Student st = createStudent("SV2097005", "Võ Thị Bảng Điểm");
+        Student other = createStudent("SV2097006", "Người Khác");
+        Semester later = createSemester("2097-2", false);
+        Semester earlier = new Semester("2097-1", "Học kỳ test 2097-1",
+                LocalDate.of(2097, 1, 10), LocalDate.of(2097, 5, 30), false);
+        semesterDAO.insert(earlier);
+        Course c1 = createCourse("ZX905", 3);
+        Course c2 = createCourse("ZX906", 2);
+        enrollmentDAO.register(new Enrollment(st, createSection("ZX906-01", c2, later, 30)));
+        enrollmentDAO.register(new Enrollment(st, createSection("ZX905-01", c1, later, 30)));
+        ClassSection first = createSection("ZX905-02", c1, earlier, 30);
+        enrollmentDAO.register(new Enrollment(st, first));
+        enrollmentDAO.register(new Enrollment(other, first));
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement("UPDATE enrollments"
+                     + " SET attendance = 3.0, midterm = 3.0, final_exam = 3.0, total = 3.0, letter = 'F', gpa4 = 0.0"
+                     + " WHERE student_id = ? AND section_id = ?")) {
+            ps.setInt(1, st.getId());
+            ps.setInt(2, first.getId());
+            ps.executeUpdate();
+        }
+
+        List<Enrollment> list = enrollmentDAO.findByStudent(st.getId());
+
+        assertEquals(3, list.size());
+        assertEquals("ZX905-02", list.get(0).getSection().getSectionCode());
+        assertEquals("2097-1", list.get(0).getSection().getSemester().getSemesterCode());
+        assertEquals(0, new BigDecimal("3.0").compareTo(list.get(0).getTotal()));
+        assertEquals("F", list.get(0).getLetter());
+        assertEquals(3, list.get(0).getSection().getCourse().getCredits());
+        assertEquals("ZX905-01", list.get(1).getSection().getSectionCode());
+        assertEquals("ZX906-01", list.get(2).getSection().getSectionCode());
+        assertNull(list.get(2).getTotal());
+        assertTrue(enrollmentDAO.findByStudent(-1).isEmpty());
+    }
+
+    @Test
     void transaction_rollbackKhiKhongCommit() throws SQLException {
         Student st = createStudent("SV2097003", "Lê Văn Rollback");
         Semester sem = createSemester("2097-2", false);
