@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.qlsv.exception.BusinessException;
 import com.qlsv.model.ClassSection;
 import com.qlsv.model.Course;
 import com.qlsv.model.Enrollment;
@@ -49,6 +50,7 @@ class ReportControllerTest {
     private ReportPanel panel;
     private ReportController controller;
     private RecordingDialogHandler dialog;
+    private boolean failSemesters;
 
     @BeforeEach
     void setUp() {
@@ -73,8 +75,16 @@ class ReportControllerTest {
                 null, null, null, null, null, null, null));
 
         panel = new ReportPanel();
-        controller = new ReportController(panel, new SemesterService(semesterDAO),
-                new ReportService(enrollmentDAO, sectionDAO));
+        SemesterService semesterService = new SemesterService(semesterDAO) {
+            @Override
+            public List<Semester> findAll() {
+                if (failSemesters) {
+                    throw new BusinessException("Lỗi CSDL khi tải danh sách học kỳ: mất kết nối");
+                }
+                return super.findAll();
+            }
+        };
+        controller = new ReportController(panel, semesterService, new ReportService(enrollmentDAO, sectionDAO));
         dialog = new RecordingDialogHandler();
         controller.setDialogHandler(dialog);
         controller.reloadLookups();
@@ -197,8 +207,96 @@ class ReportControllerTest {
         assertEquals(0, controller.getWarningModel().getRowCount());
         assertEquals(1, panel.getCboClass().getItemCount());
         assertEquals("Chưa tải được dữ liệu", panel.getStatusText());
+        // tên tab không còn giữ số sinh viên bị cảnh báo của lần tải trước
+        assertEquals("Cảnh báo học vụ (0)", panel.getTabTitle(ReportPanel.TAB_WARNINGS));
         assertTrue(dialog.lastMessage.contains("2025-2"));
         dialog.assertNoRuleCodes();
+    }
+
+    @Test
+    void loiTaiDanhSachHocKy_xoaHocKyLopVaBang() {
+        failSemesters = true;
+
+        controller.reloadLookups();
+
+        assertEquals(0, panel.getCboSemester().getItemCount());
+        assertNull(panel.getSelectedClassName());
+        assertEquals(0, controller.getTopModel().getRowCount());
+        assertEquals(0, controller.getSectionModel().getRowCount());
+        assertEquals("Cảnh báo học vụ (0)", panel.getTabTitle(ReportPanel.TAB_WARNINGS));
+        assertEquals("Chưa tải được dữ liệu", panel.getStatusText());
+        assertTrue(dialog.lastMessage.contains("học kỳ"));
+    }
+
+    // ------------------------------------------------------------------ ô N, ô ngưỡng đang sai
+
+    @Test
+    void nSai_roiDoiHocKy_bangTheoHocKyMoi_oNTroVeGiaTriCu() {
+        ((JSpinner.DefaultEditor) panel.getSpnTopN().getEditor()).getTextField().setText("abc");
+
+        panel.getCboSemester().setSelectedItem(findSemester(2));
+
+        // bảng là của HK 2026-1 (chưa ai có điểm), không còn Top 10 của HK 2025-2
+        assertEquals(0, controller.getTopModel().getRowCount());
+        assertEquals("2 sinh viên đăng ký · 0 đã có GPA học kỳ", panel.getStatusText());
+        assertEquals("10", nText());
+        assertTrue(dialog.messages.isEmpty());
+    }
+
+    @Test
+    void nguongSai_roiDoiLop_bangTheoLopMoi_oNguongTroVeGiaTriCu() {
+        panel.getTxtThreshold().setText("abc");
+
+        panel.getCboClass().setSelectedItem("CNTT-K24B");
+
+        assertEquals(List.of("SV2024006", "SV2024005", "SV2024007", "SV2024009"), topCodes());
+        assertEquals("1.00", panel.getTxtThreshold().getText());
+        assertTrue(dialog.messages.isEmpty());
+    }
+
+    @Test
+    void nguongSai_roiTickGop_bangGopTheoHocPhan() {
+        panel.getCboSemester().setSelectedItem(findSemester(2));
+        panel.getTxtThreshold().setText("9");
+
+        panel.getChkByCourse().doClick();
+
+        assertEquals(1, controller.getSectionModel().getRowCount());
+        assertEquals("IT102", controller.getSectionModel().getValueAt(0, SectionStatsTableModel.COL_CODE));
+    }
+
+    @Test
+    void nguongHopLeChuaEnter_roiDoiLop_dungNguongMoi() {
+        panel.getTxtThreshold().setText("1,5");
+
+        panel.getCboClass().setSelectedItem("CNTT-K24B");
+
+        // K24B có GPA < 1.50: SV2024009 0.00, SV2024007 1.00, SV2024005 1.29
+        assertEquals(3, controller.getWarningModel().getRowCount());
+        assertEquals("1.50", panel.getTxtThreshold().getText());
+    }
+
+    @Test
+    void bamXem_nDungNhungNguongSai_vanBaoLoiNguong_khongGhiDeO() {
+        // gõ N = 5 chưa Enter: lúc bấm Xem, readInt commit giá trị và spinner phát sự kiện đổi giá trị
+        ((JSpinner.DefaultEditor) panel.getSpnTopN().getEditor()).getTextField().setText("5");
+        panel.getTxtThreshold().setText("abc");
+
+        panel.getBtnApply().doClick();
+
+        assertTrue(dialog.lastMessage.contains("Ngưỡng cảnh báo"));
+        assertEquals("abc", panel.getTxtThreshold().getText());
+        assertEquals(10, controller.getTopModel().getRowCount());
+        assertEquals(1, dialog.messages.size());
+    }
+
+    @Test
+    void doiNBangMuiTen_tinhLaiNgayKhongCanBamXem() {
+        panel.getSpnTopN().setValue(3);
+
+        assertEquals(List.of("SV2024001", "SV2025001", "SV2024006"), topCodes());
+        assertEquals("Top 3 theo GPA", panel.getTabTitle(ReportPanel.TAB_TOP));
+        assertTrue(dialog.messages.isEmpty());
     }
 
     @Test
@@ -216,10 +314,30 @@ class ReportControllerTest {
     }
 
     @Test
-    void hocKyMacDinh_khongCoHocKyDaDongThiLayHocKyDauTien() {
-        assertEquals(2, ReportController.defaultSemesterId(List.of(HK_2026_1)));
-        assertEquals(1, ReportController.defaultSemesterId(List.of(HK_2026_1, SeedReportData.HK_2025_2)));
-        assertNull(ReportController.defaultSemesterId(List.of()));
+    void hocKyMacDinh_khongCoHocKyDaDongThiLayHocKyDaBatDau() {
+        LocalDate today = LocalDate.of(2026, 12, 8);
+        assertEquals(2, ReportController.defaultSemesterId(List.of(HK_2026_1), today));
+        assertEquals(1, ReportController.defaultSemesterId(List.of(HK_2026_1, SeedReportData.HK_2025_2), today));
+        assertNull(ReportController.defaultSemesterId(List.of(), today));
+    }
+
+    /** Học kỳ 2027-1 tạo sẵn, chưa mở đăng ký, chưa bắt đầu: không chọn sẵn vì chưa có điểm. */
+    @Test
+    void hocKyMacDinh_boQuaHocKyChuaBatDau() {
+        LocalDate today = LocalDate.of(2026, 12, 8);
+        Semester future = new Semester(3, "2027-1", "Học kỳ 1 năm học 2027–2028",
+                LocalDate.of(2027, 2, 1), LocalDate.of(2027, 6, 1), false);
+
+        assertEquals(1, ReportController.defaultSemesterId(
+                List.of(future, HK_2026_1, SeedReportData.HK_2025_2), today));
+        // chỉ có học kỳ chưa bắt đầu và học kỳ đang mở → học kỳ đang mở (đã bắt đầu)
+        assertEquals(2, ReportController.defaultSemesterId(List.of(future, HK_2026_1), today));
+        // chỉ có học kỳ chưa bắt đầu → học kỳ đầu danh sách
+        assertEquals(3, ReportController.defaultSemesterId(List.of(future), today));
+    }
+
+    private String nText() {
+        return ((JSpinner.DefaultEditor) panel.getSpnTopN().getEditor()).getTextField().getText();
     }
 
     private List<String> topCodes() {
