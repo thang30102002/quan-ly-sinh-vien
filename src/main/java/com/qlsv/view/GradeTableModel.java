@@ -6,6 +6,10 @@ import com.qlsv.service.GpaCalculator;
 import com.qlsv.service.GradeService;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -36,8 +40,62 @@ public class GradeTableModel extends ListTableModel<Enrollment> {
         String.class, String.class, String.class, String.class
     };
 
+    /** Điểm chuyên cần, giữa kỳ, cuối kỳ lúc tải từ CSDL, theo id lượt đăng ký; để biết dòng nào đã sửa. */
+    private final Map<Integer, BigDecimal[]> loadedScores = new HashMap<>();
+
     public GradeTableModel() {
         super(COLUMNS, TYPES);
+    }
+
+    /** Thay dữ liệu và ghi nhớ điểm hiện tại làm mốc so sánh "chưa lưu". */
+    @Override
+    public void setItems(List<? extends Enrollment> list) {
+        loadedScores.clear();
+        if (list != null) {
+            for (Enrollment e : list) {
+                loadedScores.put(e.getId(), scoresOf(e));
+            }
+        }
+        super.setItems(list);
+    }
+
+    /** @return true nếu dòng có điểm thành phần khác với lúc tải */
+    public boolean isChanged(Enrollment enrollment) {
+        BigDecimal[] loaded = loadedScores.get(enrollment.getId());
+        BigDecimal[] current = scoresOf(enrollment);
+        if (loaded == null) {
+            return true;
+        }
+        for (int i = 0; i < current.length; i++) {
+            if (!sameScore(loaded[i], current[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Các dòng đã sửa nhưng chưa lưu, theo thứ tự trong bảng. */
+    public List<Enrollment> getChangedItems() {
+        List<Enrollment> changed = new ArrayList<>();
+        for (Enrollment e : getItems()) {
+            if (isChanged(e)) {
+                changed.add(e);
+            }
+        }
+        return changed;
+    }
+
+    public boolean hasUnsavedChanges() {
+        return getItems().stream().anyMatch(this::isChanged);
+    }
+
+    private static BigDecimal[] scoresOf(Enrollment e) {
+        return new BigDecimal[]{e.getAttendance(), e.getMidterm(), e.getFinalExam()};
+    }
+
+    /** So sánh bằng compareTo để 8.5 và 8.50 là cùng một điểm. */
+    private static boolean sameScore(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
     }
 
     @Override

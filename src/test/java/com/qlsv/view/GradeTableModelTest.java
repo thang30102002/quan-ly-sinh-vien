@@ -99,4 +99,30 @@ class GradeTableModelTest {
         assertNull(enrollment.getMidterm());
         assertNull(enrollment.getFinalExam());
     }
+
+    @Test
+    void theoDoiThayDoiChuaLuu_soVoiLucTai() {
+        assertFalse(model.hasUnsavedChanges());
+        assertTrue(model.getChangedItems().isEmpty());
+
+        model.setValueAt("8.0", 0, GradeTableModel.COL_ATTENDANCE);
+        assertTrue(model.hasUnsavedChanges());
+        assertEquals(List.of(enrollment), model.getChangedItems());
+
+        // Sửa về đúng giá trị lúc tải thì không còn là thay đổi
+        model.setValueAt("", 0, GradeTableModel.COL_ATTENDANCE);
+        assertFalse(model.hasUnsavedChanges());
+    }
+
+    @Test
+    void theoDoiThayDoi_8Phay5Va8Phay50LaCungMotDiem() {
+        enrollment.setAttendance(new BigDecimal("8.5"));
+        model.setItems(List.of(enrollment));
+
+        model.setValueAt("8.50", 0, GradeTableModel.COL_ATTENDANCE);
+        assertFalse(model.hasUnsavedChanges());
+
+        model.setItems(List.of());
+        assertFalse(model.hasUnsavedChanges());
+    }
 }
