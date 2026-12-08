@@ -5,10 +5,12 @@ import com.qlsv.exception.ValidationException;
 import com.qlsv.model.Gender;
 import com.qlsv.model.Student;
 import com.qlsv.model.StudentStatus;
+import com.qlsv.service.ExcelExportService;
 import com.qlsv.service.StudentService;
 import com.qlsv.view.StudentPanel;
 import com.qlsv.view.StudentTableModel;
 
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -24,6 +26,7 @@ public class StudentController {
     private final StudentPanel view;
     private final StudentService service;
     private final StudentTableModel tableModel = new StudentTableModel();
+    private final ExcelExportService exportService = new ExcelExportService();
     private Integer selectedStudentId = null;
     private boolean isUpdatingFilter = false;
 
@@ -46,6 +49,7 @@ public class StudentController {
         view.getBtnUpdate().addActionListener(e -> onUpdateStudent());
         view.getBtnDelete().addActionListener(e -> onDeleteStudent());
         view.getBtnRefresh().addActionListener(e -> onRefresh());
+        view.getBtnExport().addActionListener(e -> onExport());
 
         view.getBtnSearch().addActionListener(e -> onSearch());
         view.getTxtSearch().addActionListener(e -> onSearch());
@@ -174,6 +178,29 @@ public class StudentController {
             isUpdatingFilter = false;
         }
         loadStudents();
+    }
+
+    /**
+     * Xuất danh sách sinh viên đang hiển thị ra Excel (#17): đang tìm kiếm hoặc lọc theo lớp thì
+     * chỉ xuất kết quả đó.
+     */
+    public void onExport() {
+        List<Student> students = tableModel.getItems();
+        if (students.isEmpty()) {
+            showWarning("Danh sách đang trống, không có sinh viên nào để xuất");
+            return;
+        }
+        Path file = dialogHandler.chooseSaveFile(view, "Xuất danh sách sinh viên",
+                ExcelExportService.studentsFileName());
+        if (file == null) {
+            return;
+        }
+        try {
+            exportService.exportStudents(students, file);
+            dialogHandler.info(view, "Đã xuất " + students.size() + " sinh viên ra file:\n" + file.toAbsolutePath());
+        } catch (BusinessException ex) {
+            showError(ex.getMessage());
+        }
     }
 
     public void onSearch() {

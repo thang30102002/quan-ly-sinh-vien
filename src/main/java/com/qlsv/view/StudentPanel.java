@@ -75,6 +75,7 @@ public class StudentPanel extends JPanel {
     private final JButton btnUpdate = new JButton("Sửa");
     private final JButton btnDelete = new JButton("Xóa");
     private final JButton btnRefresh = new JButton("Làm mới");
+    private final JButton btnExport = new JButton("Xuất Excel");
     private final JLabel lblStatus = new JLabel(" ");
 
     private final JTextField txtSearch = new JTextField(12);
@@ -175,6 +176,8 @@ public class StudentPanel extends JPanel {
         buttons.add(btnUpdate);
         buttons.add(btnDelete);
         buttons.add(btnRefresh);
+        btnExport.setToolTipText("Xuất danh sách sinh viên đang hiển thị (theo tìm kiếm, bộ lọc lớp) ra file Excel (.xlsx)");
+        buttons.add(btnExport);
 
         JPanel bar = new JPanel(new BorderLayout());
         bar.add(buttons, BorderLayout.WEST);
@@ -276,6 +279,7 @@ public class StudentPanel extends JPanel {
     public JButton getBtnUpdate() { return btnUpdate; }
     public JButton getBtnDelete() { return btnDelete; }
     public JButton getBtnRefresh() { return btnRefresh; }
+    public JButton getBtnExport() { return btnExport; }
 
     public JTextField getTxtSearch() { return txtSearch; }
     public JComboBox<String> getCboClassFilter() { return cboClassFilter; }

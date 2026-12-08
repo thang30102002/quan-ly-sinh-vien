@@ -1,6 +1,7 @@
 package com.qlsv.controller;
 
 import java.awt.Component;
+import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 import javax.swing.JOptionPane;
@@ -56,6 +57,18 @@ public interface DialogHandler {
     default boolean confirmDelete(Component parent, String message) {
         return showConfirm(parent, withoutRuleCodes(message), TITLE_CONFIRM_DELETE, JOptionPane.YES_NO_OPTION)
                 == JOptionPane.YES_OPTION;
+    }
+
+    /**
+     * Hỏi nơi lưu file Excel: lọc {@code *.xlsx}, tự thêm đuôi {@code .xlsx}, hỏi trước khi ghi đè
+     * file đã có.
+     *
+     * @param title         tiêu đề hộp thoại
+     * @param suggestedName tên file gợi ý, vd {@code BangDiem_IT101-01_2026-1.xlsx}
+     * @return file người dùng chọn, hoặc null nếu bấm Hủy
+     */
+    default Path chooseSaveFile(Component parent, String title, String suggestedName) {
+        return ExcelFileChooser.chooseSaveFile(parent, title, suggestedName, this);
     }
 
     /**

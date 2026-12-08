@@ -6,12 +6,14 @@ import com.qlsv.model.ClassSection;
 import com.qlsv.model.Enrollment;
 import com.qlsv.model.Semester;
 import com.qlsv.service.ClassSectionService;
+import com.qlsv.service.ExcelExportService;
 import com.qlsv.service.GradeService;
 import com.qlsv.service.SemesterService;
 import com.qlsv.view.GradePanel;
 import com.qlsv.view.GradeTableModel;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
@@ -34,6 +36,7 @@ public class GradeController {
     private final ClassSectionService sectionService;
     private final GradeService gradeService;
     private final GradeTableModel tableModel = new GradeTableModel();
+    private final ExcelExportService exportService = new ExcelExportService();
 
     private DialogHandler dialogs = DialogHandler.swing();
     private boolean updatingLookups;
@@ -80,6 +83,7 @@ public class GradeController {
             }
         });
         view.getBtnSave().addActionListener(e -> onSave());
+        view.getBtnExport().addActionListener(e -> onExport());
 
         tableModel.addTableModelListener(e -> {
             if (e.getType() == TableModelEvent.UPDATE) {
@@ -175,6 +179,45 @@ public class GradeController {
             showError(ex.getMessage());
         } catch (Exception ex) {
             showError("Đã xảy ra lỗi khi lưu điểm: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Xuất bảng điểm lớp đang hiển thị ra Excel (#17). Còn điểm chưa lưu thì không xuất, để file
+     * luôn khớp với điểm đã lưu trong CSDL.
+     */
+    public void onExport() {
+        if (!commitActiveEdit()) {
+            return;
+        }
+        ClassSection section = shownSection;
+        if (section == null) {
+            dialogs.warning(view, "Chưa chọn lớp học phần để xuất bảng điểm");
+            return;
+        }
+        int changedCount = tableModel.getChangedItems().size();
+        if (changedCount > 0) {
+            dialogs.warning(view, "Bảng điểm lớp " + section.getSectionCode() + " có " + changedCount
+                    + " sinh viên đã sửa điểm nhưng chưa lưu. Hãy bấm \"Lưu điểm\" (hoặc \"Tải lại\" để bỏ"
+                    + " thay đổi) trước khi xuất file.");
+            return;
+        }
+        List<Enrollment> items = tableModel.getItems();
+        if (items.isEmpty()) {
+            dialogs.warning(view, "Lớp " + section.getSectionCode() + " chưa có sinh viên nào để xuất bảng điểm");
+            return;
+        }
+        Path file = dialogs.chooseSaveFile(view, "Xuất bảng điểm lớp " + section.getSectionCode(),
+                ExcelExportService.sectionFileName(section));
+        if (file == null) {
+            return;
+        }
+        try {
+            exportService.exportSectionGrades(section, items, file);
+            dialogs.info(view, "Đã xuất bảng điểm lớp " + section.getSectionCode() + " (" + items.size()
+                    + " sinh viên) ra file:\n" + file.toAbsolutePath());
+        } catch (BusinessException ex) {
+            showError(ex.getMessage());
         }
     }
 

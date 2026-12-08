@@ -33,6 +33,7 @@ public class TranscriptPanel extends JPanel {
 
     private final JComboBox<Student> cboStudent = new JComboBox<>();
     private final JButton btnRefresh = new JButton("Làm mới");
+    private final JButton btnExport = new JButton("Xuất Excel");
     private final JLabel lblStudent = new JLabel(" ");
     private final JTable tblTranscript = new JTable();
     private final JLabel lblCumulativeGpa = new JLabel(" ");
@@ -57,6 +58,8 @@ public class TranscriptPanel extends JPanel {
         row1.add(new JLabel("Sinh viên:"));
         row1.add(cboStudent);
         row1.add(btnRefresh);
+        btnExport.setToolTipText("Xuất bảng điểm của sinh viên đang chọn ra file Excel (.xlsx)");
+        row1.add(btnExport);
 
         JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         row2.add(lblStudent);
@@ -165,5 +168,6 @@ public class TranscriptPanel extends JPanel {
 
     public JComboBox<Student> getCboStudent() { return cboStudent; }
     public JButton getBtnRefresh() { return btnRefresh; }
+    public JButton getBtnExport() { return btnExport; }
     public JTable getTblTranscript() { return tblTranscript; }
 }

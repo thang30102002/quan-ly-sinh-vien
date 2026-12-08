@@ -1,6 +1,7 @@
 package com.qlsv.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,7 +26,11 @@ import com.qlsv.testutil.RecordingDialogHandler;
 import com.qlsv.view.GradePanel;
 import com.qlsv.view.GradeTableModel;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
@@ -33,8 +38,12 @@ import java.util.List;
 import javax.swing.JOptionPane;
 import javax.swing.JTextField;
 
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class GradeControllerTest {
 
@@ -301,6 +310,79 @@ class GradeControllerTest {
         assertEquals(0, view.getCboSection().getItemCount());
         assertEquals(0, view.getTblGrades().getRowCount());
         assertEquals(JOptionPane.ERROR_MESSAGE, dialogs.lastMessageType);
+    }
+
+    // ---------- Xuất Excel (#17) ----------
+
+    @Test
+    void onExport_ghiFileExcelBangDiemLop(@TempDir Path dir) throws IOException {
+        view.getTblGrades().setValueAt("9.0", 0, GradeTableModel.COL_ATTENDANCE);
+        view.getTblGrades().setValueAt("7.0", 0, GradeTableModel.COL_MIDTERM);
+        view.getTblGrades().setValueAt("6.5", 0, GradeTableModel.COL_FINAL);
+        controller.onSave();
+        dialogs.messages.clear();
+        dialogs.saveFile = dir.resolve("lop.xlsx");
+
+        controller.onExport();
+
+        assertEquals("BangDiem_IT101-01_2026-1.xlsx", dialogs.lastSuggestedFileName);
+        assertEquals(JOptionPane.INFORMATION_MESSAGE, dialogs.lastMessageType);
+        assertTrue(dialogs.lastMessage.contains("IT101-01 (2 sinh viên)"));
+        try (InputStream in = Files.newInputStream(dialogs.saveFile);
+             Workbook wb = new XSSFWorkbook(in)) {
+            Sheet sheet = wb.getSheetAt(0);
+            // dòng 0–3 là tiêu đề, 4 trống, 5 tên cột, dữ liệu từ dòng 6
+            assertEquals("Nguyễn Văn An", sheet.getRow(6).getCell(2).getStringCellValue());
+            assertEquals(6.9, sheet.getRow(6).getCell(7).getNumericCellValue(), 1e-9);
+            assertEquals("Trần Thị Bình", sheet.getRow(7).getCell(2).getStringCellValue());
+        }
+    }
+
+    @Test
+    void onExport_conDiemChuaLuu_nhacLuuTruocVaKhongHoiNoiLuu(@TempDir Path dir) {
+        view.getTblGrades().setValueAt("9.0", 0, GradeTableModel.COL_ATTENDANCE);
+        dialogs.saveFile = dir.resolve("lop.xlsx");
+
+        controller.onExport();
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialogs.lastMessageType);
+        assertTrue(dialogs.lastMessage.contains("chưa lưu"));
+        assertNull(dialogs.lastSuggestedFileName);
+        assertFalse(Files.exists(dialogs.saveFile));
+    }
+
+    @Test
+    void onExport_bamHuy_khongLamGi() {
+        dialogs.saveFile = null;
+
+        controller.onExport();
+
+        assertEquals("BangDiem_IT101-01_2026-1.xlsx", dialogs.lastSuggestedFileName);
+        assertTrue(dialogs.messages.isEmpty());
+    }
+
+    @Test
+    void onExport_khongGhiDuocFile_baoLoi(@TempDir Path dir) {
+        dialogs.saveFile = dir.resolve("khong-co-thu-muc").resolve("lop.xlsx");
+
+        controller.onExport();
+
+        assertEquals(JOptionPane.ERROR_MESSAGE, dialogs.lastMessageType);
+        assertTrue(dialogs.lastMessage.startsWith("Không ghi được file lop.xlsx"));
+        dialogs.assertNoRuleCodes();
+    }
+
+    @Test
+    void onExport_chuaCoLop_nhacChonLop() {
+        failFindSections = true;
+        controller.reloadLookups();
+        dialogs.messages.clear();
+
+        controller.onExport();
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialogs.lastMessageType);
+        assertEquals("Chưa chọn lớp học phần để xuất bảng điểm", dialogs.lastMessage);
+        assertNull(dialogs.lastSuggestedFileName);
     }
 
     private Semester findSemester(String code) {
