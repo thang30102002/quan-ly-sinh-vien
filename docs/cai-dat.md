@@ -76,11 +76,26 @@ docker compose run --rm maven mvn test    # máy chưa cài Maven
 
 Kết quả đúng: mọi dòng `Tests run: ...` đều có `Failures: 0, Errors: 0`, cuối cùng là `BUILD SUCCESS`.
 
-Chạy app khi đang phát triển (chưa dùng được `java -jar` cho tới #75):
+## 5. Build và chạy file jar
+
+```bash
+mvn clean package            # chạy test rồi build target/qlsv.jar (gồm cả thư viện, #75)
+java -jar target/qlsv.jar    # mở app; database Docker phải đang chạy
+```
+
+Muốn build nhanh khi chưa cần chạy test thì thêm `-DskipTests`. Khi đang sửa code có thể chạy thẳng mà không cần build jar:
 
 ```bash
 mvn -q compile exec:java -Dexec.mainClass=com.qlsv.Main
 ```
+
+File `qlsv.jar` chạy được ở bất kỳ thư mục nào và mang sẵn cấu hình `db.properties` (`localhost:5435`). Nếu database ở máy khác hoặc khác cổng, đặt một file `db.properties` **cùng thư mục với `qlsv.jar`**, chỉ cần ghi các khóa muốn đổi, không phải build lại:
+
+```properties
+db.url=jdbc:postgresql://192.168.1.10:5435/qlsv
+```
+
+Thứ tự ưu tiên: biến môi trường `DB_URL`/`DB_USER`/`DB_PASSWORD` → `db.properties` cạnh jar → `db.properties` trong jar. File cạnh jar chỉ được đọc khi chạy bằng `java -jar`, còn khi chạy test thì không, để test không trỏ nhầm sang database `qlsv` thật.
 
 App mở màn hình đăng nhập trước (#18). Tài khoản mẫu trong `seed.sql`:
 
@@ -91,16 +106,18 @@ App mở màn hình đăng nhập trước (#18). Tài khoản mẫu trong `seed
 
 Chưa phân quyền theo vai trò, nên tài khoản nào cũng dùng được mọi chức năng. Nếu database của bạn tạo từ trước #18 (chưa có bảng `users`), chạy lại `schema.sql` + `seed.sql` cho `qlsv` và `schema.sql` cho `qlsv_test` theo [`docker.md`](docker.md) mục 3 (dữ liệu mẫu được tạo lại từ đầu).
 
-## 5. Lỗi hay gặp
+## 6. Lỗi hay gặp
 
 | Lỗi | Cách xử lý |
 |---|---|
 | `Ports are not available ... address already in use` khi `docker compose up` | Cổng 5435 đã có chương trình khác dùng. Đổi `DB_PORT` trong `.env` (vd `5436`), chạy lại `docker compose up -d`, rồi sửa cổng trong `db.url` của `db.properties` cho khớp |
 | Đăng nhập báo `relation "users" does not exist` | Database tạo từ trước #18. Chạy lại `schema.sql` + `seed.sql` (xem mục 4) |
+| App báo "không kết nối được tới CSDL" | Database chưa chạy (`docker compose up -d`), hoặc cổng/địa chỉ trong `db.properties` (trong jar hoặc cạnh jar) không đúng |
 | `Connection refused` khi chạy test | Database chưa chạy, hoặc cổng trong `db.properties` không khớp `DB_PORT`. Kiểm tra bằng `docker compose ps` |
 | `database "qlsv_test" does not exist` khi chạy test | Volume được tạo trước khi có `database/test-db.sh`. Tạo tay theo mục 2 |
 | `relation "students" does not exist` khi chạy test | `qlsv_test` có nhưng chưa có bảng. Chạy lệnh `psql ... -d qlsv_test ... < database/schema.sql` ở mục 2 |
 | `password authentication failed` | Nhầm sang PostgreSQL cài sẵn trên máy ở cổng 5432. Database Docker dùng cổng **5435** |
+| `no main manifest attribute, in target/qlsv.jar` | Jar build từ trước #75. Chạy lại `mvn clean package` |
 | `Tests run: 0` | `pom.xml` thiếu `maven-surefire-plugin` 3.x |
 | `java`/`mvn`/`docker` không phải là lệnh hợp lệ | Terminal được mở trước khi cài, nên chưa nhận PATH mới. Mở terminal mới (hoặc khởi động lại VS Code / NetBeans) |
 | `Cannot connect to the Docker daemon` | Docker Desktop chưa được mở |

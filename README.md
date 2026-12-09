@@ -91,6 +91,6 @@ Theo dõi tiến độ tại [Milestones](https://github.com/thang30102002/quan-
    docker compose up -d
    ```
    Chi tiết, cách reset và lỗi hay gặp: [`docs/docker.md`](docs/docker.md)
-3. Sửa `src/main/resources/db.properties` nếu đổi cổng hoặc tài khoản trong `.env`
+3. Sửa `src/main/resources/db.properties` nếu đổi cổng hoặc tài khoản trong `.env` (hoặc đặt file `db.properties` cạnh `qlsv.jar`, xem [`docs/cai-dat.md`](docs/cai-dat.md) mục 5)
 4. Build: `mvn clean package` (chưa cài Maven thì dùng `docker compose run --rm maven mvn clean package`)
 5. Chạy: `java -jar target/qlsv.jar`
