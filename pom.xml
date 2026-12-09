@@ -17,6 +17,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
         <postgresql.version>42.7.4</postgresql.version>
+        <poi.version>5.4.1</poi.version>
         <junit.version>5.11.4</junit.version>
         <surefire.version>3.5.2</surefire.version>
     </properties>
@@ -26,6 +27,13 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <version>${postgresql.version}</version>
+        </dependency>
+
+        <!-- Xuất file Excel .xlsx (#17) -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
         </dependency>
 
         <dependency>

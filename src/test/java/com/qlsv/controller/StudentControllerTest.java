@@ -15,6 +15,10 @@ import com.qlsv.testutil.RecordingDialogHandler;
 import com.qlsv.view.StudentPanel;
 import com.qlsv.view.StudentTableModel;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -30,9 +34,12 @@ import javax.swing.JFormattedTextField;
 import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
 
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class StudentControllerTest {
 
@@ -150,6 +157,38 @@ class StudentControllerTest {
     @AfterEach
     void khongHienMaBR() {
         dialog.assertNoRuleCodes();
+    }
+
+    // ---------- Xuất Excel (#17) ----------
+
+    @Test
+    void onExport_chiXuatKetQuaDangTimKiem(@TempDir Path dir) throws IOException {
+        panel.getTxtSearch().setText("Bình");
+        controller.onSearch();
+        dialog.saveFile = dir.resolve("ds.xlsx");
+
+        controller.onExport();
+
+        assertEquals("DanhSachSinhVien.xlsx", dialog.lastSuggestedFileName);
+        assertEquals(JOptionPane.INFORMATION_MESSAGE, dialog.lastMessageType);
+        assertTrue(dialog.lastMessage.startsWith("Đã xuất 1 sinh viên ra file"));
+        try (InputStream in = Files.newInputStream(dialog.saveFile);
+             Workbook wb = new XSSFWorkbook(in)) {
+            assertEquals("Tổng số: 1 sinh viên", wb.getSheetAt(0).getRow(1).getCell(0).getStringCellValue());
+            // dòng 3 là tên cột, dữ liệu từ dòng 4
+            assertEquals("Trần Thị Bình", wb.getSheetAt(0).getRow(4).getCell(2).getStringCellValue());
+            assertEquals("0987654321", wb.getSheetAt(0).getRow(4).getCell(6).getStringCellValue());
+        }
+    }
+
+    @Test
+    void onExport_danhSachTrong_nhacVaKhongHoiNoiLuu() {
+        controller.getTableModel().setItems(List.of());
+
+        controller.onExport();
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialog.lastMessageType);
+        assertNull(dialog.lastSuggestedFileName);
     }
 
     @Test

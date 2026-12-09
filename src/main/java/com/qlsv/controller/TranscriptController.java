@@ -2,12 +2,14 @@ package com.qlsv.controller;
 
 import com.qlsv.exception.BusinessException;
 import com.qlsv.model.Student;
+import com.qlsv.service.ExcelExportService;
 import com.qlsv.service.StudentService;
 import com.qlsv.service.Transcript;
 import com.qlsv.service.TranscriptService;
 import com.qlsv.view.TranscriptPanel;
 import com.qlsv.view.TranscriptTableModel;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
@@ -21,7 +23,11 @@ public class TranscriptController {
     private final StudentService studentService;
     private final TranscriptService transcriptService;
     private final TranscriptTableModel model = new TranscriptTableModel();
+    private final ExcelExportService exportService = new ExcelExportService();
     private DialogHandler dialogs = DialogHandler.swing();
+
+    /** Bảng điểm đang hiển thị (của sinh viên đang chọn); null nếu chưa có hoặc tải lỗi. */
+    private Transcript shownTranscript;
 
     /** Đang nạp lại combo sinh viên bằng code, bỏ qua sự kiện chọn. */
     private boolean updatingStudents;
@@ -39,6 +45,7 @@ public class TranscriptController {
             }
         });
         view.getBtnRefresh().addActionListener(e -> reloadLookups());
+        view.getBtnExport().addActionListener(e -> onExport());
     }
 
     public void setDialogHandler(DialogHandler dialogs) {
@@ -85,7 +92,39 @@ public class TranscriptController {
         }
     }
 
+    /** Xuất bảng điểm đang hiển thị ra Excel (#17), đúng như trên màn hình. */
+    public void onExport() {
+        Student student = view.getSelectedStudent();
+        if (student == null) {
+            dialogs.warning(view, "Chưa chọn sinh viên để xuất bảng điểm");
+            return;
+        }
+        if (shownTranscript == null) {
+            dialogs.warning(view, "Chưa tải được bảng điểm của " + student.getStudentCode()
+                    + ". Hãy bấm \"Làm mới\" rồi thử lại.");
+            return;
+        }
+        if (shownTranscript.semesters().isEmpty()) {
+            dialogs.warning(view, "Sinh viên " + student.getStudentCode()
+                    + " chưa đăng ký học phần nào, không có bảng điểm để xuất");
+            return;
+        }
+        Path file = dialogs.chooseSaveFile(view, "Xuất bảng điểm của " + student.getStudentCode(),
+                ExcelExportService.transcriptFileName(student));
+        if (file == null) {
+            return;
+        }
+        try {
+            exportService.exportTranscript(student, shownTranscript, file);
+            dialogs.info(view, "Đã xuất bảng điểm của " + student.getStudentCode() + " - "
+                    + student.getFullName() + " ra file:\n" + file.toAbsolutePath());
+        } catch (BusinessException ex) {
+            dialogs.error(view, ex.getMessage());
+        }
+    }
+
     private void show(Transcript transcript) {
+        shownTranscript = transcript;
         model.setTranscript(transcript);
         view.setSummary(transcript);
     }

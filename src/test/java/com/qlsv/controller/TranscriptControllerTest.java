@@ -23,12 +23,23 @@ import com.qlsv.testutil.RecordingDialogHandler;
 import com.qlsv.view.TranscriptPanel;
 import com.qlsv.view.TranscriptTableModel;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.LocalDate;
 
+import javax.swing.JOptionPane;
+
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Test luồng giao diện bảng điểm cá nhân với DAO giả, không cần CSDL.
@@ -158,6 +169,56 @@ class TranscriptControllerTest {
         assertNull(emptyPanel.getSelectedStudent());
         assertEquals(0, c.getModel().getRowCount());
         assertTrue(dialog.messages.isEmpty());
+    }
+
+    // ---------- Xuất Excel (#17) ----------
+
+    @Test
+    void xuatExcel_ghiBangDiemDangHienThi(@TempDir Path dir) throws IOException {
+        dialog.saveFile = dir.resolve("an.xlsx");
+
+        controller.onExport();
+
+        assertEquals("BangDiem_SV2026001.xlsx", dialog.lastSuggestedFileName);
+        assertEquals(JOptionPane.INFORMATION_MESSAGE, dialog.lastMessageType);
+        assertTrue(dialog.lastMessage.contains("SV2026001 - Nguyễn Văn An"));
+        try (InputStream in = Files.newInputStream(dialog.saveFile);
+             Workbook wb = new XSSFWorkbook(in)) {
+            Sheet sheet = wb.getSheetAt(0);
+            assertEquals("Sinh viên: SV2026001 - Nguyễn Văn An", sheet.getRow(1).getCell(0).getStringCellValue());
+            boolean foundGpa = false;
+            for (Row row : sheet) {
+                if (row.getCell(0) != null && "GPA tích lũy".equals(row.getCell(0).getStringCellValue())) {
+                    assertEquals("2.80", row.getCell(1).getStringCellValue());
+                    foundGpa = true;
+                }
+            }
+            assertTrue(foundGpa);
+        }
+    }
+
+    @Test
+    void xuatExcel_sinhVienChuaDangKy_nhacKhongCoGiDeXuat() {
+        panel.getCboStudent().setSelectedItem(findItem(binh.getId()));
+
+        controller.onExport();
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialog.lastMessageType);
+        assertTrue(dialog.lastMessage.contains("chưa đăng ký học phần nào"));
+        assertNull(dialog.lastSuggestedFileName);
+    }
+
+    @Test
+    void xuatExcel_taiBangDiemLoi_khongXuatBangDiemCu() {
+        failTranscript = true;
+        controller.refresh();
+        dialog.messages.clear();
+
+        controller.onExport();
+
+        assertEquals(JOptionPane.WARNING_MESSAGE, dialog.lastMessageType);
+        assertTrue(dialog.lastMessage.startsWith("Chưa tải được bảng điểm của SV2026001"));
+        assertNull(dialog.lastSuggestedFileName);
     }
 
     private Student findItem(int id) {

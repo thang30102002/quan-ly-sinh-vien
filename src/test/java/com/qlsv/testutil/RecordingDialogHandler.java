@@ -3,6 +3,7 @@ package com.qlsv.testutil;
 import com.qlsv.controller.DialogHandler;
 
 import java.awt.Component;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,6 +20,27 @@ public class RecordingDialogHandler implements DialogHandler {
     public int lastMessageType;
     public int confirmResponse = JOptionPane.YES_OPTION;
     public final List<String> messages = new ArrayList<>();
+    /** File trả về khi Controller hỏi nơi lưu; null nghĩa là người dùng bấm Hủy. */
+    public Path saveFile;
+    /** Tên file Controller gợi ý ở lần hỏi nơi lưu gần nhất; null nếu chưa hỏi. */
+    public String lastSuggestedFileName;
+
+    /** File trả về khi Controller hỏi file cần mở; null nghĩa là người dùng bấm Hủy. */
+    public Path openFile;
+    /** Số lần Controller hỏi file cần mở. */
+    public int openFileRequests;
+
+    @Override
+    public Path chooseOpenFile(Component parent, String title) {
+        openFileRequests++;
+        return openFile;
+    }
+
+    @Override
+    public Path chooseSaveFile(Component parent, String title, String suggestedName) {
+        lastSuggestedFileName = suggestedName;
+        return saveFile;
+    }
 
     @Override
     public void showMessage(Component parent, Object message, String title, int messageType) {
