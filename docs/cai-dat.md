@@ -82,11 +82,21 @@ Chạy app khi đang phát triển (chưa dùng được `java -jar` cho tới #
 mvn -q compile exec:java -Dexec.mainClass=com.qlsv.Main
 ```
 
+App mở màn hình đăng nhập trước (#18). Tài khoản mẫu trong `seed.sql`:
+
+| Tên đăng nhập | Mật khẩu | Vai trò |
+|---|---|---|
+| `admin` | `admin123` | Giáo vụ |
+| `giangvien` | `gv123` | Giảng viên |
+
+Chưa phân quyền theo vai trò, nên tài khoản nào cũng dùng được mọi chức năng. Nếu database của bạn tạo từ trước #18 (chưa có bảng `users`), chạy lại `schema.sql` + `seed.sql` cho `qlsv` và `schema.sql` cho `qlsv_test` theo [`docker.md`](docker.md) mục 3 (dữ liệu mẫu được tạo lại từ đầu).
+
 ## 5. Lỗi hay gặp
 
 | Lỗi | Cách xử lý |
 |---|---|
 | `Ports are not available ... address already in use` khi `docker compose up` | Cổng 5435 đã có chương trình khác dùng. Đổi `DB_PORT` trong `.env` (vd `5436`), chạy lại `docker compose up -d`, rồi sửa cổng trong `db.url` của `db.properties` cho khớp |
+| Đăng nhập báo `relation "users" does not exist` | Database tạo từ trước #18. Chạy lại `schema.sql` + `seed.sql` (xem mục 4) |
 | `Connection refused` khi chạy test | Database chưa chạy, hoặc cổng trong `db.properties` không khớp `DB_PORT`. Kiểm tra bằng `docker compose ps` |
 | `database "qlsv_test" does not exist` khi chạy test | Volume được tạo trước khi có `database/test-db.sh`. Tạo tay theo mục 2 |
 | `relation "students" does not exist` khi chạy test | `qlsv_test` có nhưng chưa có bảng. Chạy lệnh `psql ... -d qlsv_test ... < database/schema.sql` ở mục 2 |

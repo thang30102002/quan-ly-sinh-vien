@@ -33,7 +33,7 @@ Bảng phân quyền chi tiết:
 | Thống kê, báo cáo | ✔ | ✔ (lớp mình dạy) |
 | Xuất / nhập file | ✔ | Chỉ xuất bảng điểm lớp mình |
 
-> Phần đăng nhập và phân quyền là tùy chọn ([#18](https://github.com/thang30102002/quan-ly-sinh-vien/issues/18)). Nếu không kịp làm, phần mềm chạy ở chế độ một người dùng với quyền Giáo vụ.
+> Phần đăng nhập và phân quyền là tùy chọn ([#18](https://github.com/thang30102002/quan-ly-sinh-vien/issues/18)). Hiện mới làm **đăng nhập** (UC01): phải đăng nhập đúng tài khoản trong bảng `users` mới vào được phần mềm, mật khẩu lưu dạng băm BCrypt. **Phân quyền** theo bảng trên chưa làm ([#74](https://github.com/thang30102002/quan-ly-sinh-vien/issues/74)), nên mọi tài khoản đều dùng quyền Giáo vụ.
 
 ## 3. Phạm vi chức năng
 
