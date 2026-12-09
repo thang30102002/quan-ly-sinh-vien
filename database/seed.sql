@@ -25,6 +25,9 @@
 --   BR-14            : SV2024009 (Thôi học) đã có điểm nên không xóa được;
 --                      SV2025005–SV2025010 chưa đăng ký lớp nào, xóa được
 --   BR-08            : SV2024007 lớp PE101-01 HK 2025-2 mới có điểm chuyên cần
+--
+-- Tài khoản đăng nhập mẫu (UC01, #18), chỉ dùng khi phát triển:
+--   admin / admin123 (Giáo vụ), giangvien / gv123 (Giảng viên)
 -- =====================================================================
 
 SET client_encoding = 'UTF8';
@@ -189,6 +192,15 @@ INSERT INTO enrollments (student_id, section_id, registered_at) VALUES
     (14, 15, '2026-08-26 08:30:00');
 
 -- ---------------------------------------------------------------------
+-- Tài khoản đăng nhập (id 1–2). password_hash là chuỗi băm BCrypt (cost 10)
+-- sinh bằng AuthService.hashPassword; mật khẩu thô ghi ở đầu file.
+-- ---------------------------------------------------------------------
+INSERT INTO users (id, username, password_hash, role)
+VALUES
+    (1, 'admin',     '$2a$10$C0cvAdLwo1z.JXISFiGNHOowe18HCXOYzJ1om5/FA61fix/nmBTd2', 'ADMIN'),
+    (2, 'giangvien', '$2a$10$z6AwcgxhbWZXtp2b2VLKXuRIeuxyLaAz8Zqmk2s5EHuCiiZo9mYHi', 'LECTURER');
+
+-- ---------------------------------------------------------------------
 -- Các bảng dùng id cố định ở trên, nên phải đẩy bộ đếm IDENTITY lên sau
 -- id lớn nhất; nếu không, INSERT tiếp theo của phần mềm sẽ trùng khóa chính.
 -- ---------------------------------------------------------------------
@@ -198,3 +210,4 @@ SELECT setval(pg_get_serial_sequence('semesters',      'id'), (SELECT MAX(id) FR
 SELECT setval(pg_get_serial_sequence('class_sections', 'id'), (SELECT MAX(id) FROM class_sections));
 SELECT setval(pg_get_serial_sequence('schedules',      'id'), (SELECT MAX(id) FROM schedules));
 SELECT setval(pg_get_serial_sequence('enrollments',    'id'), (SELECT MAX(id) FROM enrollments));
+SELECT setval(pg_get_serial_sequence('users',          'id'), (SELECT MAX(id) FROM users));

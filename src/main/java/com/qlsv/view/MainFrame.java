@@ -8,6 +8,7 @@ import com.qlsv.controller.ReportController;
 import com.qlsv.controller.SemesterController;
 import com.qlsv.controller.StudentController;
 import com.qlsv.controller.TranscriptController;
+import com.qlsv.model.User;
 import com.qlsv.service.ClassSectionService;
 import com.qlsv.service.CourseService;
 import com.qlsv.service.EnrollmentService;
@@ -25,12 +26,16 @@ import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
 
 /**
- * Cửa sổ chính, mỗi chức năng là một tab.
+ * Cửa sổ chính, mỗi chức năng là một tab. Chỉ mở sau khi đăng nhập (UC01).
+ * Chưa phân quyền theo vai trò (#74): tài khoản nào cũng thấy đủ các tab và nút.
  */
 public class MainFrame extends JFrame {
 
-    public MainFrame() {
-        super("Quản lý Sinh viên & Điểm số");
+    static final String APP_TITLE = "Quản lý Sinh viên & Điểm số";
+
+    /** @param currentUser tài khoản vừa đăng nhập, hiện trên thanh tiêu đề */
+    public MainFrame(User currentUser) {
+        super(titleFor(currentUser));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         CourseService courseService = new CourseService();
@@ -103,5 +108,10 @@ public class MainFrame extends JFrame {
         studentController.loadStudents();
         courseController.loadCourses();
         semesterController.loadSemesters();
+    }
+
+    /** "Quản lý Sinh viên & Điểm số - admin (Giáo vụ)". */
+    static String titleFor(User user) {
+        return user == null ? APP_TITLE : APP_TITLE + " - " + user;
     }
 }

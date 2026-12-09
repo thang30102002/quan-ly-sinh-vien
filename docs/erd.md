@@ -69,7 +69,15 @@ erDiagram
         VARCHAR letter
         NUMERIC gpa4
     }
+    users {
+        INT id PK
+        VARCHAR username UK "admin"
+        VARCHAR password_hash "BCrypt $2a$"
+        VARCHAR role "ADMIN, LECTURER"
+    }
 ```
+
+Bảng `users` (#18) đứng riêng, chưa có khóa ngoại tới bảng nào.
 
 Ảnh chụp từ **ERD Tool** của pgAdmin (chuột phải database `qlsv` → *ERD For Database*): `docs/erd.png` (sub-issue [#26](https://github.com/thang30102002/quan-ly-sinh-vien/issues/26)).
 
@@ -83,6 +91,7 @@ erDiagram
 | `class_sections` | Lớp học phần: một học phần mở trong một học kỳ | Một học phần có thể mở nhiều lớp trong cùng học kỳ |
 | `schedules` | Buổi học lặp lại hằng tuần của lớp học phần | `day_of_week`: 2 = Thứ 2 … 7 = Thứ 7, 8 = Chủ nhật. Tiết 1–6 sáng, 7–12 chiều |
 | `enrollments` | Sinh viên đăng ký lớp học phần, kèm điểm | `total`, `letter`, `gpa4` do phần mềm tính rồi lưu lại |
+| `users` | Tài khoản đăng nhập (UC01, #18) | Chỉ lưu chuỗi băm BCrypt của mật khẩu. `role` lưu mã tiếng Anh, giao diện hiển thị *Giáo vụ / Giảng viên* |
 
 ## 3. Ràng buộc trong CSDL
 
@@ -103,6 +112,9 @@ erDiagram
 | CHECK từng điểm thành phần 0–10, `NUMERIC(3,1)` | enrollments | BR-08 |
 | CHECK `total` chỉ có khi đủ 3 điểm và bằng `ROUND(CC×0.1 + GK×0.3 + CK×0.6, 1)` | enrollments | BR-09 |
 | CHECK `letter`, `gpa4` khớp bảng quy đổi theo `total` | enrollments | BR-10 |
+| `UNIQUE username` + CHECK `^[a-z0-9_.]{3,30}$` (chữ thường) | users | UC01 |
+| CHECK `password_hash` có dạng chuỗi băm BCrypt `$2a$NN$` + 53 ký tự, nên không lưu được mật khẩu thô | users | UC01 |
+| CHECK `role` ∈ `ADMIN/LECTURER` | users | |
 
 Mã được kiểm tra phân biệt hoa thường (toán tử `~` của PostgreSQL), nên phần mềm phải đổi mã sang chữ in hoa trước khi lưu.
 
@@ -134,7 +146,7 @@ Các quy tắc sau không viết được bằng ràng buộc CSDL, phải kiể
 
 Riêng BR-26 vẫn nên kiểm tra ở Service để báo lỗi tiếng Việt thay vì lỗi `duplicate key value violates unique constraint` của CSDL. Muốn đổi học kỳ mở thì đóng học kỳ cũ trước rồi mới mở học kỳ mới, trong cùng một transaction.
 
-Khi làm [#18](https://github.com/thang30102002/quan-ly-sinh-vien/issues/18) sẽ thêm bảng `users` và cột `class_sections.lecturer_id` (FK tới `users`).
+[#18](https://github.com/thang30102002/quan-ly-sinh-vien/issues/18) mới thêm bảng `users` cho phần đăng nhập. Khi làm phân quyền ([#74](https://github.com/thang30102002/quan-ly-sinh-vien/issues/74)) sẽ thêm cột `class_sections.lecturer_id` (FK tới `users`) để giảng viên chỉ thao tác trên lớp mình dạy.
 
 ## 5. Dữ liệu mẫu
 

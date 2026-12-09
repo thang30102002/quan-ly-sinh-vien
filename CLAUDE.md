@@ -56,12 +56,13 @@ MVC + DAO, package gốc `com.qlsv`: `model` → `dao` (JDBC, `PreparedStatement
 
 ### CSDL (`database/`, mô tả trong `docs/erd.md`)
 
-Gồm 6 bảng: `students`, `courses`, `semesters`, `class_sections`, `schedules`, `enrollments`. Quy tắc nghiệp vụ được chia giữa CSDL và Service:
+Gồm 7 bảng: `students`, `courses`, `semesters`, `class_sections`, `schedules`, `enrollments` và `users` (tài khoản đăng nhập, #18). Quy tắc nghiệp vụ được chia giữa CSDL và Service:
 
 - **CSDL chặn:** định dạng mã (CHECK với toán tử `~`, phân biệt hoa thường, nên Java phải `trim().toUpperCase()` trước khi lưu), tín chỉ 1–6, sĩ số > 0, thứ/tiết, điểm 0–10, và chỉ một học kỳ mở (partial unique index `uq_semesters_open ... WHERE is_open`).
 - **CHECK cho điểm:** `enrollments.total/letter/gpa4` do Java tính rồi lưu lại, nhưng CHECK bắt chúng khớp đúng công thức BR-09 và bảng quy đổi BR-10. Nếu Java tính lệch thì INSERT/UPDATE bị lỗi. Phải ghi ba cột này cùng lúc, và cùng NULL khi chưa đủ 3 điểm thành phần.
 - **FK:** RESTRICT khi xóa học phần, học kỳ, lớp đang được dùng (BR-16). CASCADE cho `schedules` khi xóa lớp và cho `enrollments` khi xóa sinh viên (Service phải kiểm tra BR-14 trước khi xóa).
 - **Service phải tự kiểm tra:** BR-04, 05, 07, 14, 15, 17 (email, tuổi), 21 (các buổi trong một lớp không trùng nhau), 22, 23, 24 (tiền tố mã lớp), 25, 26 (để báo lỗi tiếng Việt thay vì lỗi `duplicate key value`).
+- `users.password_hash` chỉ nhận chuỗi băm BCrypt `$2a$` (CHECK), băm bằng `AuthService.hashPassword` (jbcrypt 0.4 không đọc được `$2b$`/`$2y$`). Tài khoản mẫu: `admin`/`admin123`, `giangvien`/`gv123`. Mới có đăng nhập (`LoginFrame` hiện trước `MainFrame`), chưa phân quyền theo `role` (#74).
 - `students.status` và `gender` là `VARCHAR` + CHECK chứa mã tiếng Anh (`STUDYING/RESERVED/DROPPED/GRADUATED`, `MALE/FEMALE/OTHER`), không dùng kiểu ENUM của PostgreSQL nên DAO gán bằng `setString`; giao diện hiển thị nhãn tiếng Việt.
 - Đổi cấu trúc bảng thì sửa `schema.sql` rồi chạy lại. Không sửa trực tiếp bằng pgAdmin.
 - `seed.sql` dùng id cố định, cuối file gọi `setval` để bộ đếm IDENTITY chạy tiếp sau id lớn nhất (thêm bảng có seed thì nhớ thêm dòng này). Đầu file liệt kê sẵn các ca dữ liệu để thử từng quy tắc (trùng/kề lịch, 12 và 10 tín chỉ, lớp đầy, học lại, làm tròn), nên dùng lại khi viết test.
