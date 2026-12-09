@@ -170,7 +170,52 @@ class ExcelGradeImportServiceTest {
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.readSectionGrades(file, section, enrollments));
-        assertTrue(ex.getMessage().startsWith("Không đọc được file diem.xlsx"));
+        // Không kèm câu tiếng Anh của POI ("Can't open workbook - unsupported file type")
+        assertEquals("Không đọc được file diem.xlsx. Hãy chọn file Excel (.xlsx hoặc .xls) còn mở được bằng Excel.",
+                ex.getMessage());
+    }
+
+    @Test
+    void fileKhongTonTai_baoLoiTiengViet() {
+        Path file = dir.resolve("khong-co.xlsx");
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.readSectionGrades(file, section, enrollments));
+        assertEquals("Không đọc được file khong-co.xlsx. File không tồn tại hoặc đã bị xóa, đổi tên.", ex.getMessage());
+    }
+
+    @Test
+    void fileCungMaLopKhacHocKy_tuChoiCaFile_BR24_BR12() throws IOException {
+        // IT101-01 có ở cả HK 2025-2 và HK 2026-1 (BR-24). Nhập nhầm file của lần học trước thì
+        // điểm trượt cũ bị điền vào lần học lại (BR-12), nên phải từ chối.
+        Semester hkTruoc = new Semester(2, "2025-2", "Học kỳ 2", LocalDate.of(2026, 2, 2), LocalDate.of(2026, 6, 14), false);
+        ClassSection lopCu = new ClassSection(2, "IT101-01", section.getCourse(), hkTruoc, null, 40);
+        Enrollment cu = new Enrollment(an.getStudent(), lopCu);
+        cu.setAttendance(new BigDecimal("5.0"));
+        cu.setMidterm(new BigDecimal("3.0"));
+        cu.setFinalExam(new BigDecimal("2.0"));
+        Path file = dir.resolve("lop-cu.xlsx");
+        new ExcelExportService().exportSectionGrades(lopCu, List.of(cu), file);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.readSectionGrades(file, section, enrollments));
+        assertEquals("File là bảng điểm của lớp IT101-01 học kỳ 2025-2, không phải học kỳ 2026-1"
+                + " của lớp đang chọn. Hãy chọn đúng lớp và học kỳ rồi nhập lại.", ex.getMessage());
+    }
+
+    @Test
+    void dongHocKyKhongCoMaHocKy_khongTuChoi() throws IOException {
+        // File xuất từ lớp chưa có học kỳ: dòng "Học kỳ:" không có mã nên không so được
+        Path file = write(
+                new Object[] {"Lớp học phần: IT101-01 - Nhập môn lập trình (3 tín chỉ)"},
+                new Object[] {"Học kỳ:  · Giảng viên: ThS. Nguyễn Hữu Phước"},
+                new Object[] {"STT", "Mã SV", "Chuyên cần", "Giữa kỳ", "Cuối kỳ"},
+                new Object[] {1, "SV2026001", 9, 8, 7});
+
+        ExcelGradeImportService.Result result = service.readSectionGrades(file, section, enrollments);
+
+        assertEquals(1, result.rows().size());
+        assertTrue(result.errors().isEmpty(), result.errors().toString());
     }
 
     // ---------- Tiện ích ----------

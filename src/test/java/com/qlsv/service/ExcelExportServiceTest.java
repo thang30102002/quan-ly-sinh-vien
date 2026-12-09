@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -44,7 +45,8 @@ class ExcelExportServiceTest {
     Path dir;
 
     private final ExcelExportService service = new ExcelExportService();
-    private final DataFormatter formatter = new DataFormatter();
+    /** Cố định Locale.US để số luôn ra "9.0"; máy dùng vi_VN sẽ định dạng thành "9,0". */
+    private final DataFormatter formatter = new DataFormatter(Locale.US);
 
     private Semester hk1;
     private Semester hk2;
@@ -262,7 +264,8 @@ class ExcelExportServiceTest {
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.exportStudents(List.of(an), file));
-        assertTrue(ex.getMessage().startsWith("Không ghi được file ds.xlsx"));
+        assertEquals("Không ghi được file ds.xlsx. Thư mục " + file.getParent().toAbsolutePath()
+                + " không tồn tại. Hãy chọn thư mục khác.", ex.getMessage());
         assertFalse(Files.exists(file));
     }
 

@@ -71,7 +71,7 @@ Bảng phân quyền chi tiết:
   - Điểm đọc được chỉ điền vào bảng nhập điểm ở trạng thái **chưa lưu**; người dùng xem lại rồi bấm *Lưu điểm* (điểm tổng kết, điểm chữ vẫn do phần mềm tính theo BR-09, BR-10).
   - Ô điểm để trống thì **giữ nguyên** điểm đang có (không xóa điểm).
   - Dòng lỗi được bỏ qua và báo kèm số dòng trong file: mã sinh viên không thuộc lớp, mã lặp lại trong file, điểm sai (BR-08). Các dòng đúng vẫn được điền.
-  - File ghi rõ là bảng điểm của lớp học phần khác lớp đang chọn thì từ chối cả file.
+  - File ghi rõ là bảng điểm của lớp học phần khác lớp đang chọn thì từ chối cả file. Phải so cả mã lớp lẫn học kỳ, vì cùng mã lớp ở hai học kỳ là hai lớp khác nhau (BR-24); nhập nhầm file của lần học trước sẽ ghi điểm cũ vào lần học lại (BR-12).
 
 ## 4. Quy tắc nghiệp vụ
 

@@ -10,7 +10,10 @@ import com.qlsv.model.Student;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
@@ -395,10 +398,27 @@ public class ExcelExportService {
                 Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
                 deleteQuietly(temp);
-                throw new BusinessException("Không ghi được file " + target.getFileName()
-                        + ". Nếu file đang mở trong Excel thì hãy đóng lại rồi thử lại.\nChi tiết: "
-                        + e.getMessage(), e);
+                throw new BusinessException(writeErrorMessage(target, e), e);
             }
+        }
+
+        /**
+         * Thông báo tiếng Việt cho lỗi ghi file. Không nối {@code e.getMessage()}: đó là câu tiếng Anh
+         * hoặc chỉ là đường dẫn file tạm ".qlsv-….tmp", người dùng không hiểu được.
+         */
+        private static String writeErrorMessage(Path target, IOException e) {
+            String prefix = "Không ghi được file " + target.getFileName() + ". ";
+            if (e instanceof NoSuchFileException) {
+                return prefix + "Thư mục " + target.getParent() + " không tồn tại. Hãy chọn thư mục khác.";
+            }
+            if (e instanceof AccessDeniedException) {
+                return prefix + "Không có quyền ghi vào thư mục này, hoặc file đang mở trong Excel. "
+                        + "Hãy đóng file hoặc chọn thư mục khác rồi thử lại.";
+            }
+            if (e instanceof FileSystemException) {
+                return prefix + "File đang mở trong Excel hoặc chương trình khác. Hãy đóng file rồi thử lại.";
+            }
+            return prefix + "Hãy kiểm tra ổ đĩa còn chỗ trống, đóng file nếu đang mở trong Excel rồi thử lại.";
         }
 
         private static void deleteQuietly(Path temp) {

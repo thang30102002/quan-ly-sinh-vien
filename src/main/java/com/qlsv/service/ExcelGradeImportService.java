@@ -8,6 +8,10 @@ import com.qlsv.model.Student;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,7 +19,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
+import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -41,6 +47,10 @@ public class ExcelGradeImportService {
     static final String COL_FINAL = "Cuối kỳ";
     /** Dòng ghi lớp ở đầu file xuất, vd "Lớp học phần: IT101-01 - Nhập môn lập trình (3 tín chỉ)". */
     static final String SECTION_PREFIX = "Lớp học phần:";
+    /** Dòng ghi học kỳ ở đầu file xuất, vd "Học kỳ: 2025-2 - Học kỳ 2 · Giảng viên: ...". */
+    static final String SEMESTER_PREFIX = "Học kỳ:";
+    /** Mã học kỳ theo BR-03, vd 2026-1. */
+    private static final Pattern SEMESTER_CODE = Pattern.compile("^\\d{4}-[123]$");
 
     /** Chỉ tìm dòng tiêu đề trong chừng này dòng đầu. */
     private static final int HEADER_SEARCH_ROWS = 30;
@@ -76,6 +86,7 @@ public class ExcelGradeImportService {
      * @param enrollments các sinh viên của lớp (đang hiển thị), để ghép theo mã sinh viên
      * @throws ValidationException file không có dòng tiêu đề với đủ các cột cần thiết
      * @throws BusinessException   không đọc được file, hoặc file là bảng điểm của lớp khác
+     *                             (khác mã lớp, hoặc cùng mã lớp nhưng khác học kỳ)
      */
     public Result readSectionGrades(Path file, ClassSection section, List<Enrollment> enrollments) {
         Objects.requireNonNull(file, "file");
@@ -84,15 +95,35 @@ public class ExcelGradeImportService {
 
         try (Workbook wb = WorkbookFactory.create(file.toFile(), null, true)) {
             return read(wb.getSheetAt(0), section, enrollments);
+        } catch (ValidationException | BusinessException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
-            if (e instanceof ValidationException || e instanceof BusinessException) {
-                throw (RuntimeException) e;
-            }
-            // POI ném RuntimeException (vd NotOfficeXmlFileException) khi file không phải Excel
-            throw new BusinessException("Không đọc được file " + file.getFileName()
-                    + ". Hãy chọn file Excel (.xlsx hoặc .xls) và đóng file nếu đang mở bằng chương trình khác."
-                    + "\nChi tiết: " + e.getMessage(), e);
+            throw new BusinessException(readErrorMessage(file, e), e);
         }
+    }
+
+    /**
+     * Thông báo tiếng Việt cho lỗi mở file. Không nối {@code e.getMessage()} vì đó là câu tiếng Anh
+     * của Java/POI, vd "Can't open workbook - unsupported file type: UNKNOWN".
+     */
+    private static String readErrorMessage(Path file, Exception e) {
+        String prefix = "Không đọc được file " + file.getFileName() + ". ";
+        // POI báo cả hai trường hợp dưới bằng java.io.FileNotFoundException, nên xét trạng thái file
+        if (e instanceof NoSuchFileException || !Files.exists(file)) {
+            return prefix + "File không tồn tại hoặc đã bị xóa, đổi tên.";
+        }
+        if (e instanceof AccessDeniedException || !Files.isReadable(file)) {
+            return prefix + "Không có quyền đọc file, hoặc file đang mở bằng chương trình khác. "
+                    + "Hãy đóng file rồi thử lại.";
+        }
+        if (e instanceof EncryptedDocumentException) {
+            return prefix + "File đang đặt mật khẩu. Hãy bỏ mật khẩu rồi nhập lại.";
+        }
+        if (e instanceof FileSystemException) {
+            return prefix + "File đang mở bằng chương trình khác. Hãy đóng file rồi thử lại.";
+        }
+        // POI ném RuntimeException (vd NotOfficeXmlFileException) khi file không phải Excel
+        return prefix + "Hãy chọn file Excel (.xlsx hoặc .xls) còn mở được bằng Excel.";
     }
 
     private Result read(Sheet sheet, ClassSection section, List<Enrollment> enrollments) {
@@ -111,7 +142,7 @@ public class ExcelGradeImportService {
             if (row == null) {
                 continue;
             }
-            checkSection(row, section);
+            checkFileSection(row, section);
             Map<String, Integer> found = headerColumns(row);
             if (found.containsKey(COL_STUDENT_CODE)) {
                 headerRow = r;
@@ -165,19 +196,37 @@ public class ExcelGradeImportService {
         return new Result(rows, errors);
     }
 
-    /** Dòng "Lớp học phần: X - ..." ghi lớp khác lớp đang chọn thì từ chối cả file. */
-    private void checkSection(Row row, ClassSection section) {
+    /**
+     * Dòng "Lớp học phần: X - ..." hoặc "Học kỳ: Y - ..." ở đầu file ghi lớp, học kỳ khác lớp đang
+     * chọn thì từ chối cả file. Phải so cả học kỳ vì mã lớp chỉ duy nhất trong một học kỳ (BR-24):
+     * IT101-01 của HK 2025-2 và của HK 2026-1 là hai lớp khác nhau, nhập nhầm thì điểm lần học cũ
+     * bị ghi vào lần học lại (BR-12).
+     */
+    private void checkFileSection(Row row, ClassSection section) {
         Cell first = row.getCell(0);
         String value = first != null ? text(first) : "";
-        if (!value.startsWith(SECTION_PREFIX)) {
-            return;
+        if (value.startsWith(SECTION_PREFIX)) {
+            String fileCode = normalizeCode(firstToken(value, SECTION_PREFIX));
+            if (!fileCode.isEmpty() && !fileCode.equals(normalizeCode(section.getSectionCode()))) {
+                throw new BusinessException("File là bảng điểm của lớp " + fileCode + ", không phải lớp "
+                        + section.getSectionCode() + " đang chọn. Hãy chọn đúng lớp rồi nhập lại.");
+            }
+        } else if (value.startsWith(SEMESTER_PREFIX) && section.getSemester() != null) {
+            String fileSemester = firstToken(value, SEMESTER_PREFIX);
+            String semester = section.getSemester().getSemesterCode();
+            // File xuất từ lớp chưa có học kỳ thì dòng này không có mã học kỳ: bỏ qua
+            if (SEMESTER_CODE.matcher(fileSemester).matches() && !fileSemester.equals(semester)) {
+                throw new BusinessException("File là bảng điểm của lớp " + section.getSectionCode()
+                        + " học kỳ " + fileSemester + ", không phải học kỳ " + semester
+                        + " của lớp đang chọn. Hãy chọn đúng lớp và học kỳ rồi nhập lại.");
+            }
         }
-        String rest = value.substring(SECTION_PREFIX.length()).trim();
-        String fileCode = normalizeCode(rest.split("\\s+", 2)[0]);
-        if (!fileCode.isEmpty() && !fileCode.equals(normalizeCode(section.getSectionCode()))) {
-            throw new BusinessException("File là bảng điểm của lớp " + fileCode + ", không phải lớp "
-                    + section.getSectionCode() + " đang chọn. Hãy chọn đúng lớp rồi nhập lại.");
-        }
+    }
+
+    /** Từ đầu tiên sau tiền tố, vd "IT101-01" trong "Lớp học phần: IT101-01 - Nhập môn...". */
+    private static String firstToken(String value, String prefix) {
+        String rest = value.substring(prefix.length()).trim();
+        return rest.split("\\s+", 2)[0];
     }
 
     /** Vị trí các cột cần đọc trong một dòng (so tên cột không phân biệt hoa thường). */
