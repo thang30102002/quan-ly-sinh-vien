@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Phần mềm desktop Quản lý Sinh viên & Điểm số: Java 17, Swing, Maven, JDBC thuần (`org.postgresql:postgresql`), PostgreSQL 16 chạy bằng Docker Compose, JUnit 5. Đồ án nhóm làm theo **Kế hoạch 20 ngày** trong `README.md`, mỗi ngày một GitHub issue (#1–#20). Mỗi issue có sub-issue chia cho các thành viên A/B/C.
 
-Trạng thái hiện tại: đã có đủ chức năng từ #1 tới #18 (sinh viên, học phần, học kỳ, lớp học phần, đăng ký, nhập điểm, GPA, báo cáo, xuất/nhập Excel, đăng nhập) và đóng gói `target/qlsv.jar` (#19). Danh sách test case và kết quả chạy: `docs/test-cases.md`. Hướng dẫn cài môi trường, build và chạy jar: `docs/cai-dat.md`.
+Trạng thái hiện tại: đã có đủ chức năng từ #1 tới #18 (sinh viên, học phần, học kỳ, lớp học phần, đăng ký, nhập điểm, GPA, báo cáo, xuất/nhập Excel, đăng nhập) và đóng gói `target/qlsv.jar` (#19). Tài liệu nộp bài (#20): `docs/bao-cao.md` (kiến trúc, sơ đồ lớp Mermaid, quy tắc GPA, ảnh trong `docs/images/`), `docs/kich-ban-demo.md`, `docs/test-cases.md`. Hướng dẫn cài môi trường, build và chạy jar: `docs/cai-dat.md`.
 
 ## Ngôn ngữ và quy ước
 
@@ -23,6 +23,7 @@ docker compose up -d                               # bật PostgreSQL + pgAdmin 
 docker compose down -v && docker compose up -d     # tạo lại từ đầu sau khi sửa script
 docker compose exec -T db psql -U qlsv -d qlsv -v ON_ERROR_STOP=1 < database/schema.sql   # chạy lại không xóa volume
 docker compose exec db psql -U qlsv -d qlsv        # mở psql
+docker compose exec -T db psql -U qlsv -d qlsv -v ON_ERROR_STOP=1 -q < database/backup/backup.sql   # khôi phục bản sao lưu
 
 # Maven (test cần database Docker đang chạy; test dùng qlsv_test qua src/test/resources/db.properties)
 mvn clean package                      # build ra target/qlsv.jar
@@ -66,3 +67,4 @@ Gồm 7 bảng: `students`, `courses`, `semesters`, `class_sections`, `schedules
 - `students.status` và `gender` là `VARCHAR` + CHECK chứa mã tiếng Anh (`STUDYING/RESERVED/DROPPED/GRADUATED`, `MALE/FEMALE/OTHER`), không dùng kiểu ENUM của PostgreSQL nên DAO gán bằng `setString`; giao diện hiển thị nhãn tiếng Việt.
 - Đổi cấu trúc bảng thì sửa `schema.sql` rồi chạy lại. Không sửa trực tiếp bằng pgAdmin.
 - `seed.sql` dùng id cố định, cuối file gọi `setval` để bộ đếm IDENTITY chạy tiếp sau id lớn nhất (thêm bảng có seed thì nhớ thêm dòng này). Đầu file liệt kê sẵn các ca dữ liệu để thử từng quy tắc (trùng/kề lịch, 12 và 10 tín chỉ, lớp đầy, học lại, làm tròn), nên dùng lại khi viết test.
+- Sao lưu nằm ở `database/backup/` (thư mục con) vì Docker tự chạy mọi file `.sql` nằm trực tiếp trong `database/` khi tạo volume mới. Ảnh màn hình trong `docs/images/` được vẽ từ cửa sổ Swing ra PNG trong cùng JVM với dữ liệu mẫu; đổi giao diện thì chụp lại.

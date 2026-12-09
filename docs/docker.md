@@ -85,6 +85,20 @@ docker compose run --rm maven mvn test
 docker compose run --rm maven mvn clean package
 ```
 
+### Sao lưu và khôi phục (#20)
+
+[`database/backup/backup.sql`](../database/backup/backup.sql) là bản sao lưu database `qlsv` lúc đóng bản v1.0, đúng bằng dữ liệu mẫu của `seed.sql`. File đặt trong thư mục con `backup/` để Docker **không** tự chạy nó khi tạo volume mới (Docker chỉ chạy các file `.sql` nằm trực tiếp trong `database/`).
+
+```bash
+# Sao lưu (ghi đè file cũ); --clean --if-exists để khi khôi phục thì xóa bảng cũ trước
+docker compose exec -T db pg_dump -U qlsv --clean --if-exists --no-owner qlsv > database/backup/backup.sql
+
+# Khôi phục vào qlsv (xóa dữ liệu hiện có rồi nạp lại từ file)
+docker compose exec -T db psql -U qlsv -d qlsv -v ON_ERROR_STOP=1 -q < database/backup/backup.sql
+```
+
+File do `pg_dump` 16.14 tạo, có dòng `\restrict`/`\unrestrict` nên cần `psql` từ 16.10 trở lên. Lệnh trên chạy `psql` trong container `postgres:16` nên luôn đúng phiên bản.
+
 ## 4. pgAdmin
 
 pgAdmin tự bật cùng database khi chạy `docker compose up -d`. Muốn tắt riêng nó cho nhẹ máy thì chạy `docker compose stop pgadmin`.

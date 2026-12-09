@@ -4,54 +4,162 @@ Phần mềm desktop viết bằng Java để quản lý sinh viên, học phầ
 
 ## Chức năng
 
-- Thêm, sửa, xóa, tìm kiếm sinh viên
-- Quản lý học phần, học kỳ và thời khóa biểu lớp học phần
-- Đăng ký / hủy học phần (tối đa 12 tín chỉ mỗi học kỳ, không trùng lịch học)
-- Nhập điểm theo lớp học phần
-- Tính GPA học kỳ, GPA tích lũy và xếp loại học lực
-- Thống kê, xuất bảng điểm
+- Đăng nhập bằng tài khoản (mật khẩu băm BCrypt)
+- Thêm, sửa, xóa, tìm kiếm sinh viên; lọc theo lớp sinh hoạt
+- Quản lý học phần, học kỳ, lớp học phần và thời khóa biểu (một học phần mở nhiều lớp, mỗi lớp có sĩ số và các buổi học)
+- Đăng ký / hủy đăng ký theo lớp học phần: tối đa 12 tín chỉ mỗi học kỳ, không trùng môn, không trùng lịch học, lớp đầy thì không nhận, chỉ trong học kỳ đang mở
+- Nhập điểm theo lớp học phần, tự tính điểm tổng kết, điểm chữ, hệ 4
+- Bảng điểm cá nhân: GPA học kỳ, GPA tích lũy (học lại lấy lần điểm cao nhất), xếp loại học lực
+- Báo cáo: top N theo GPA, phân bố xếp loại, tỉ lệ đạt/trượt theo lớp học phần, cảnh báo học vụ
+- Xuất Excel danh sách sinh viên, bảng điểm lớp, bảng điểm cá nhân; nhập điểm từ Excel
+
+Bản v1.0 **chưa phân quyền**: tài khoản Giáo vụ và Giảng viên dùng được mọi chức năng.
+
+## Ảnh màn hình
+
+| Đăng ký học phần | Nhập điểm |
+|---|---|
+| ![Đăng ký học phần](docs/images/dang-ky.png) | ![Nhập điểm](docs/images/nhap-diem.png) |
+| **Bảng điểm cá nhân và GPA** | **Báo cáo** |
+| ![Bảng điểm](docs/images/bang-diem.png) | ![Báo cáo](docs/images/bao-cao-top.png) |
+
+Các màn hình khác: [`docs/bao-cao.md`](docs/bao-cao.md) mục 7.
 
 ## Công nghệ
 
 | Thành phần | Công nghệ |
 |---|---|
 | Ngôn ngữ | Java 17 |
-| Build, thư viện | Maven |
+| Build, thư viện | Maven; đóng gói `qlsv.jar` bằng `maven-shade-plugin` |
 | Giao diện | Java Swing |
-| Cơ sở dữ liệu | PostgreSQL 16 + pgAdmin, chạy bằng Docker Compose |
-| Kết nối CSDL | JDBC (`org.postgresql:postgresql`) |
-| Kiểm thử | JUnit 5 |
+| Cơ sở dữ liệu | **PostgreSQL 16** (16.14, image `postgres:16`) + pgAdmin 4, chạy bằng Docker Compose |
+| Kết nối CSDL | JDBC thuần (`org.postgresql:postgresql` 42.7.4) |
+| Thư viện khác | Apache POI 5.4.1 (Excel), jBCrypt 0.4 (băm mật khẩu) |
+| Kiểm thử | JUnit 5 (643 test) |
 | Kiến trúc | MVC + DAO |
 
-## Cấu trúc thư mục (dự kiến)
+## Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [`docs/yeu-cau.md`](docs/yeu-cau.md) | Đặc tả yêu cầu, quy tắc nghiệp vụ BR-01…BR-26, use case |
+| [`docs/erd.md`](docs/erd.md) | Thiết kế cơ sở dữ liệu |
+| [`docs/bao-cao.md`](docs/bao-cao.md) | Báo cáo kỹ thuật: kiến trúc, ERD, sơ đồ lớp, quy tắc GPA, ảnh màn hình |
+| [`docs/test-cases.md`](docs/test-cases.md) | Test case và kết quả chạy |
+| [`docs/kich-ban-demo.md`](docs/kich-ban-demo.md) | Kịch bản demo 8–9 phút |
+| [`docs/cai-dat.md`](docs/cai-dat.md) | Cài môi trường cho thành viên, build, chạy, lỗi hay gặp |
+| [`docs/docker.md`](docs/docker.md) | Database bằng Docker, pgAdmin, sao lưu và khôi phục |
+
+## Cấu trúc thư mục
 
 ```
-database/                schema.sql, seed.sql
-docker/                  cấu hình pgAdmin cho Docker
-docker-compose.yml       PostgreSQL + pgAdmin + Maven
-docs/                    yêu cầu, sơ đồ, test case
+database/
+├── schema.sql           tạo 7 bảng (Docker tự chạy khi tạo volume mới)
+├── seed.sql             dữ liệu mẫu
+├── test-db.sh           tạo database qlsv_test cho JUnit
+└── backup/backup.sql    bản sao lưu database qlsv (v1.0)
+docker/pgadmin/          cấu hình sẵn kết nối cho pgAdmin
+docker-compose.yml       PostgreSQL + pgAdmin (+ Maven khi máy chưa cài)
+docs/                    tài liệu (bảng ở trên), images/ chứa ảnh màn hình
 src/main/java/com/qlsv/
-├── model/               Student, Course, Semester, ClassSection, Schedule, Enrollment
-├── dao/                 truy cập CSDL bằng JDBC
-├── service/             quy tắc nghiệp vụ, GpaCalculator
+├── Main.java            điểm khởi động: cửa sổ đăng nhập rồi cửa sổ chính
+├── model/               Student, Course, Semester, ClassSection, Schedule, Enrollment, User
+├── dao/                 interface DAO và bản cài đặt JDBC (…DAOImpl)
+├── service/             quy tắc nghiệp vụ, GpaCalculator, báo cáo, xuất/nhập Excel, đăng nhập
 ├── controller/          xử lý sự kiện giao diện
-├── view/                các màn hình Swing
+├── view/                cửa sổ và các tab Swing, TableModel
 ├── exception/           ValidationException, BusinessException
 └── util/                DBConnection, Validator
-src/main/resources/      db.properties
-src/test/java/           JUnit test
+src/main/resources/      db.properties (kết nối CSDL)
+src/test/java/           JUnit 5; src/test/resources/db.properties trỏ tới qlsv_test
 ```
 
 ## Quy tắc tính điểm
 
-- Điểm tổng kết = Chuyên cần × 10% + Giữa kỳ × 30% + Cuối kỳ × 60%, làm tròn 1 chữ số
+- Điểm thành phần 0–10, tối đa 1 chữ số thập phân
+- Điểm tổng kết = Chuyên cần × 10% + Giữa kỳ × 30% + Cuối kỳ × 60%, làm tròn 1 chữ số theo kiểu nửa lên (8.45 → 8.5, 3.95 → 4.0)
 - GPA = Σ(điểm hệ 4 × số tín chỉ) / Σ số tín chỉ, làm tròn 2 chữ số
-- Học lại một môn thì lấy lần điểm cao nhất
+- Học lại một môn thì GPA tích lũy lấy lần điểm cao nhất
 
 | Thang 10 | 8.5–10 | 8.0–8.4 | 7.0–7.9 | 6.5–6.9 | 5.5–6.4 | 5.0–5.4 | 4.0–4.9 | < 4.0 |
 |---|---|---|---|---|---|---|---|---|
 | Điểm chữ | A | B+ | B | C+ | C | D+ | D | F |
 | Thang 4 | 4.0 | 3.5 | 3.0 | 2.5 | 2.0 | 1.5 | 1.0 | 0 |
+
+Giải thích và ví dụ tính tay: [`docs/bao-cao.md`](docs/bao-cao.md) mục 6.
+
+## Cài đặt và chạy
+
+### 1. Yêu cầu
+
+- **JDK 17** (kiểm tra: `java -version`)
+- **Docker Desktop** để chạy PostgreSQL 16 (không cần cài PostgreSQL lên máy)
+- Maven nếu muốn tự build (không có thì build bằng Docker, xem bước 3)
+
+Hướng dẫn cài từng phần mềm trên Windows và macOS: [`docs/cai-dat.md`](docs/cai-dat.md).
+
+### 2. Tạo database
+
+Ở thư mục gốc của repo, mở Docker Desktop trước rồi chạy:
+
+```bash
+cp .env.example .env          # Windows PowerShell: copy .env.example .env
+docker compose up -d
+```
+
+Lần đầu (volume còn trống), Docker tự tạo database `qlsv`, chạy `database/schema.sql` rồi `database/seed.sql` (20 sinh viên, 10 học phần, 2 học kỳ, các lớp học phần, đăng ký và điểm mẫu), sau đó `database/test-db.sh` tạo database `qlsv_test` chỉ có bảng, không có dữ liệu, dùng cho JUnit. Kiểm tra bằng `docker compose ps`: service `db` phải ở trạng thái `healthy`.
+
+| Thông tin | Giá trị mặc định |
+|---|---|
+| Địa chỉ từ máy thật | `localhost:5435` (đổi bằng `DB_PORT` trong `.env`) |
+| Database | `qlsv` |
+| Tài khoản / mật khẩu | `qlsv` / `qlsv` |
+| pgAdmin | http://localhost:5050 |
+
+Cổng mặc định là 5435 thay vì 5432 để không đụng PostgreSQL có sẵn trên máy. Tạo lại database từ đầu, lỗi hay gặp, sao lưu và khôi phục: [`docs/docker.md`](docs/docker.md).
+
+### 3. Cấu hình kết nối `db.properties`
+
+File [`src/main/resources/db.properties`](src/main/resources/db.properties) được đóng gói vào jar:
+
+```properties
+db.url=jdbc:postgresql://localhost:5435/qlsv
+db.user=qlsv
+db.password=qlsv
+```
+
+Giữ nguyên nếu không sửa `.env`. Nếu đổi cổng, tài khoản, hoặc database ở máy khác thì chọn một trong các cách (cách đứng trước được ưu tiên):
+
+1. Biến môi trường `DB_URL`, `DB_USER`, `DB_PASSWORD`
+2. File `db.properties` đặt **cùng thư mục với `qlsv.jar`**, chỉ cần ghi các khóa muốn đổi, không phải build lại
+3. Sửa `src/main/resources/db.properties` rồi build lại
+
+### 4. Build và chạy
+
+```bash
+mvn clean package                  # chạy test rồi tạo target/qlsv.jar (thêm -DskipTests để bỏ qua test)
+java -jar target/qlsv.jar
+```
+
+Máy chưa cài Maven thì build bằng Docker: `docker compose run --rm maven mvn clean package`.
+
+File `target/qlsv.jar` đã gồm mọi thư viện, chép sang máy khác có JDK 17 là chạy được. Lưu ý `mvn clean` xóa thư mục `target/`, nên muốn giữ một bản thì chép jar ra chỗ khác.
+
+### 5. Đăng nhập
+
+| Tên đăng nhập | Mật khẩu | Vai trò |
+|---|---|---|
+| `admin` | `admin123` | Giáo vụ |
+| `giangvien` | `gv123` | Giảng viên |
+
+### 6. Chạy test
+
+```bash
+mvn test                                   # database Docker phải đang chạy
+mvn test -Dtest=GpaCalculatorTest          # một class
+```
+
+Test chạy trên database riêng `qlsv_test` nên không làm mất dữ liệu mẫu trong `qlsv`. Danh sách test case và kết quả: [`docs/test-cases.md`](docs/test-cases.md).
 
 ## Kế hoạch 20 ngày
 
@@ -79,18 +187,3 @@ Theo dõi tiến độ tại [Milestones](https://github.com/thang30102002/quan-
 | 4 | T4 11/11 | [#18 Đăng nhập và phân quyền (tùy chọn)](https://github.com/thang30102002/quan-ly-sinh-vien/issues/18) |
 | 4 | T5 12/11 | [#19 Kiểm thử tổng thể và đóng gói .jar](https://github.com/thang30102002/quan-ly-sinh-vien/issues/19) |
 | 4 | T6 13/11 | [#20 Tài liệu và chuẩn bị demo](https://github.com/thang30102002/quan-ly-sinh-vien/issues/20) |
-
-## Cài đặt và chạy
-
-> Phần này sẽ được hoàn thiện ở [#20](https://github.com/thang30102002/quan-ly-sinh-vien/issues/20).
-
-1. Cài JDK 17 và [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-2. Tạo database `qlsv` (tự chạy `database/schema.sql` rồi `database/seed.sql`) và database test `qlsv_test` (`database/test-db.sh`):
-   ```bash
-   cp .env.example .env
-   docker compose up -d
-   ```
-   Chi tiết, cách reset và lỗi hay gặp: [`docs/docker.md`](docs/docker.md)
-3. Sửa `src/main/resources/db.properties` nếu đổi cổng hoặc tài khoản trong `.env` (hoặc đặt file `db.properties` cạnh `qlsv.jar`, xem [`docs/cai-dat.md`](docs/cai-dat.md) mục 5)
-4. Build: `mvn clean package` (chưa cài Maven thì dùng `docker compose run --rm maven mvn clean package`)
-5. Chạy: `java -jar target/qlsv.jar`
