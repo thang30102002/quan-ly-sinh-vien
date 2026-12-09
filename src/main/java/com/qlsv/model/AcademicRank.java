@@ -24,6 +24,11 @@ public enum AcademicRank {
         return label;
     }
 
+    /** GPA tối thiểu của mức xếp loại (vd 3.60 với Xuất sắc), dạng 2 chữ số thập phân. */
+    public BigDecimal getMinGpa() {
+        return minGpa;
+    }
+
     /**
      * @param gpa GPA đã làm tròn 2 chữ số (BR-13); so sánh bằng compareTo nên 3.6 và 3.60 như nhau
      * @return xếp loại, hoặc null nếu chưa có GPA (chưa có học phần nào có điểm)

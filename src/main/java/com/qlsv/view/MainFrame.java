@@ -4,6 +4,7 @@ import com.qlsv.controller.ClassSectionController;
 import com.qlsv.controller.CourseController;
 import com.qlsv.controller.EnrollmentController;
 import com.qlsv.controller.GradeController;
+import com.qlsv.controller.ReportController;
 import com.qlsv.controller.SemesterController;
 import com.qlsv.controller.StudentController;
 import com.qlsv.controller.TranscriptController;
@@ -11,6 +12,7 @@ import com.qlsv.service.ClassSectionService;
 import com.qlsv.service.CourseService;
 import com.qlsv.service.EnrollmentService;
 import com.qlsv.service.GradeService;
+import com.qlsv.service.ReportService;
 import com.qlsv.service.ScheduleService;
 import com.qlsv.service.SemesterService;
 import com.qlsv.service.StudentService;
@@ -20,10 +22,7 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 
 import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
-import javax.swing.SwingConstants;
 
 /**
  * Cửa sổ chính, mỗi chức năng là một tab.
@@ -65,6 +64,10 @@ public class MainFrame extends JFrame {
         TranscriptController transcriptController = new TranscriptController(transcriptPanel,
                 studentService, new TranscriptService());
 
+        ReportPanel reportPanel = new ReportPanel();
+        ReportController reportController = new ReportController(reportPanel, semesterService,
+                new ReportService());
+
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Sinh viên", studentPanel);
         tabs.addTab("Học phần", coursePanel);
@@ -73,7 +76,7 @@ public class MainFrame extends JFrame {
         tabs.addTab("Đăng ký", enrollmentPanel);
         tabs.addTab("Nhập điểm", gradePanel);
         tabs.addTab("Bảng điểm", transcriptPanel);
-        tabs.addTab("Báo cáo", placeholder("Thống kê và báo cáo"));
+        tabs.addTab("Báo cáo", reportPanel);
         add(tabs, BorderLayout.CENTER);
 
         // Học phần, học kỳ, sinh viên, lớp có thể vừa đổi ở tab khác nên nạp lại khi mở tab
@@ -87,6 +90,9 @@ public class MainFrame extends JFrame {
             } else if (tabs.getSelectedComponent() == transcriptPanel) {
                 // điểm có thể vừa nhập ở tab Nhập điểm
                 transcriptController.reloadLookups();
+            } else if (tabs.getSelectedComponent() == reportPanel) {
+                // điểm, đăng ký có thể vừa đổi ở tab khác
+                reportController.reloadLookups();
             }
         });
 
@@ -97,12 +103,5 @@ public class MainFrame extends JFrame {
         studentController.loadStudents();
         courseController.loadCourses();
         semesterController.loadSemesters();
-    }
-
-    private static JPanel placeholder(String feature) {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(new JLabel(feature + ": chức năng đang phát triển", SwingConstants.CENTER),
-                BorderLayout.CENTER);
-        return panel;
     }
 }

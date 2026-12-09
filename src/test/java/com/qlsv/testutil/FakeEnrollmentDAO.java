@@ -19,6 +19,7 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
     private int nextId = 1;
     public SQLException failOnRegister;
     public SQLException failOnUpdateGrades;
+    public SQLException failOnFindBySemester;
 
     public FakeEnrollmentDAO(FakeScheduleDAO scheduleDAO) {
         this.scheduleDAO = scheduleDAO;
@@ -80,7 +81,10 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
     }
 
     @Override
-    public List<Enrollment> findBySemester(int semesterId) {
+    public List<Enrollment> findBySemester(int semesterId) throws SQLException {
+        if (failOnFindBySemester != null) {
+            throw failOnFindBySemester;
+        }
         List<Enrollment> result = new ArrayList<>();
         byId.values().stream()
                 .filter(e -> e.getSection().getSemester().getId().equals(semesterId))
@@ -91,7 +95,7 @@ public class FakeEnrollmentDAO implements EnrollmentDAO {
     }
 
     @Override
-    public List<Enrollment> findBySemester(Connection conn, int semesterId) {
+    public List<Enrollment> findBySemester(Connection conn, int semesterId) throws SQLException {
         return findBySemester(semesterId);
     }
 
