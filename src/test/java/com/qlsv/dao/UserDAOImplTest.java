@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.qlsv.exception.BusinessException;
 import com.qlsv.model.Role;
 import com.qlsv.model.User;
 import com.qlsv.service.AuthService;
@@ -58,6 +59,19 @@ class UserDAOImplTest {
     @Test
     void findByUsername_khongCo_traVeNull() throws SQLException {
         assertNull(dao.findByUsername("zz_khongco"));
+    }
+
+    @Test
+    void dangNhap_chuoiSqlInjection_khongVaoDuoc() throws SQLException {
+        // #19: nhập chuỗi SQL vào ô tên đăng nhập không được bỏ qua bước kiểm tra mật khẩu
+        dao.insert(new User("zz_giaovu", hash, Role.ADMIN));
+
+        assertNull(dao.findByUsername("zz_giaovu' OR '1'='1"));
+        assertNull(dao.findByUsername("zz_giaovu' --"));
+        AuthService service = new AuthService(dao);
+        assertThrows(BusinessException.class, () -> service.login("zz_giaovu' --", "x"));
+        assertThrows(BusinessException.class, () -> service.login("zz_giaovu", "' OR '1'='1"));
+        assertEquals("zz_giaovu", service.login("zz_giaovu", "mat-khau-test").getUsername());
     }
 
     @Test
