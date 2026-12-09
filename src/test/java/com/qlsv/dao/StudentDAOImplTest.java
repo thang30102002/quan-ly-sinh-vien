@@ -232,6 +232,19 @@ class StudentDAOImplTest {
     }
 
     @Test
+    void insert_hoTenCoKyTuDacBiet_luuVaDocLaiNguyenVen() throws SQLException {
+        // BR-17 chỉ giới hạn độ dài họ tên; dấu nháy, ký tự SQL hay emoji phải lưu nguyên vẹn (#19)
+        String name = "O'Brien \"Nam\"; DROP TABLE students; -- <b>&</b> 😀";
+        dao.insert(newStudent("SV2026922", name, "CNTT-K26A"));
+
+        Student saved = dao.findByCode("SV2026922");
+        assertNotNull(saved);
+        assertEquals(name, saved.getFullName());
+        assertEquals(1, dao.search("O'Brien", null).size());
+        assertFalse(dao.findAll().isEmpty(), "bảng students vẫn còn");
+    }
+
+    @Test
     void search_khongKhop_traVeDanhSachRong() throws SQLException {
         dao.insert(newStudent("SV2026921", "Nguyễn Văn A", "CNTT-K26A"));
 

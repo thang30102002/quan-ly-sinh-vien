@@ -253,6 +253,6 @@ public class StudentService {
     }
 
     private static BusinessException databaseError(String action, SQLException e) {
-        return new BusinessException("Lỗi CSDL khi " + action + ": " + e.getMessage(), e);
+        return ServiceSupport.databaseError(action, e);
     }
 }

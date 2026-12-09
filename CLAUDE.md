@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Phần mềm desktop Quản lý Sinh viên & Điểm số: Java 17, Swing, Maven, JDBC thuần (`org.postgresql:postgresql`), PostgreSQL 16 chạy bằng Docker Compose, JUnit 5. Đồ án nhóm làm theo **Kế hoạch 20 ngày** trong `README.md`, mỗi ngày một GitHub issue (#1–#20). Mỗi issue có sub-issue chia cho các thành viên A/B/C.
 
-Trạng thái hiện tại: có tài liệu (`docs/`), SQL (`database/`), môi trường Docker (`docker-compose.yml`) và project Maven (#3) với `util/DBConnection`, `db.properties`, `DBConnectionTest`. Các package khác mới chỉ có `package-info.java`. Hướng dẫn cài môi trường: `docs/cai-dat.md`.
+Trạng thái hiện tại: đã có đủ chức năng từ #1 tới #18 (sinh viên, học phần, học kỳ, lớp học phần, đăng ký, nhập điểm, GPA, báo cáo, xuất/nhập Excel, đăng nhập) và đóng gói `target/qlsv.jar` (#19). Danh sách test case và kết quả chạy: `docs/test-cases.md`. Hướng dẫn cài môi trường, build và chạy jar: `docs/cai-dat.md`.
 
 ## Ngôn ngữ và quy ước
 
@@ -29,7 +29,7 @@ mvn clean package                      # build ra target/qlsv.jar
 mvn test                               # chạy toàn bộ test
 mvn test -Dtest=<TênClassTest>                # một class
 mvn test -Dtest=<TênClassTest>#<tênMethod>    # một method
-java -jar target/qlsv.jar                          # chưa chạy được cho tới #75 (thiếu Main-Class, driver)
+java -jar target/qlsv.jar                          # jar gộp cả thư viện (maven-shade-plugin, #75)
 mvn -q compile exec:java -Dexec.mainClass=com.qlsv.Main   # chạy app khi đang phát triển
 docker compose run --rm maven mvn test             # khi máy chưa cài Maven
 ```
@@ -52,7 +52,7 @@ Những điểm hay sai:
 
 ## Kiến trúc
 
-MVC + DAO, package gốc `com.qlsv`: `model` → `dao` (JDBC, `PreparedStatement`, try-with-resources) → `service` (quy tắc nghiệp vụ, `GpaCalculator`) → `controller` → `view` (Swing). Ngoài ra có `exception` và `util` (`DBConnection`, `Validator`). Cấu hình kết nối CSDL đặt ở `src/main/resources/db.properties`.
+MVC + DAO, package gốc `com.qlsv`: `model` → `dao` (JDBC, `PreparedStatement`, try-with-resources) → `service` (quy tắc nghiệp vụ, `GpaCalculator`) → `controller` → `view` (Swing). Ngoài ra có `exception` và `util` (`DBConnection`, `Validator`). Cấu hình kết nối CSDL đặt ở `src/main/resources/db.properties`; khi chạy bằng `java -jar` có thể đè bằng file `db.properties` cạnh jar, biến môi trường `DB_URL`/`DB_USER`/`DB_PASSWORD` được ưu tiên nhất. Lỗi mất kết nối (SQLState `08…`, `57P01–03`) được `ServiceSupport.databaseError` đổi thành câu tiếng Việt.
 
 ### CSDL (`database/`, mô tả trong `docs/erd.md`)
 
