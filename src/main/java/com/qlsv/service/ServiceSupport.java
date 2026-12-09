@@ -53,8 +53,24 @@ final class ServiceSupport {
         return e.getMessage() != null && e.getMessage().contains(constraintName);
     }
 
+    /** Thông báo khi không kết nối được tới CSDL (database tắt, sai cổng, đang khởi động...). */
+    static final String CONNECTION_LOST = "không kết nối được tới CSDL. Hãy kiểm tra database đã bật chưa"
+            + " (docker compose up -d) và địa chỉ, cổng trong db.properties rồi thử lại";
+
     static BusinessException databaseError(String action, SQLException e) {
-        return new BusinessException("Lỗi CSDL khi " + action + ": " + e.getMessage(), e);
+        String detail = isConnectionFailure(e) ? CONNECTION_LOST : e.getMessage();
+        return new BusinessException("Lỗi CSDL khi " + action + ": " + detail, e);
+    }
+
+    /**
+     * Lỗi do mất kết nối chứ không do câu lệnh: SQLState nhóm 08 (connection exception, vd
+     * "Connection refused" khi đã {@code docker compose stop db}), hoặc 57P01–57P03 (server đang
+     * tắt hay đang khởi động). Driver báo các lỗi này bằng tiếng Anh nên thay bằng câu tiếng Việt.
+     */
+    static boolean isConnectionFailure(SQLException e) {
+        String state = e.getSQLState();
+        return state != null && (state.startsWith("08")
+                || state.equals("57P01") || state.equals("57P02") || state.equals("57P03"));
     }
 
     static <T> T runInTransaction(ConnectionSupplier connectionSupplier, String action,
